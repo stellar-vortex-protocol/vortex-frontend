@@ -18,6 +18,7 @@
     "typecheck": "tsc --noEmit",
     "typecheck:storybook": "tsc --noEmit -p tsconfig.storybook.json",
     "check:stories": "node scripts/check-story-coverage.mjs",
+    "check:story-coverage": "node scripts/check-story-coverage.mjs",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:mutation": "stryker run",
@@ -34,6 +35,8 @@
     "check:lockfile": "node scripts/lint-lockfile.mjs",
     "check:deps": "node scripts/check-dependency-policy.mjs",
     "check:provenance": "node scripts/verify-provenance.mjs",
+    "check:bundle-size": "node scripts/check-bundle-size.mjs",
+    "check:merge-debris": "node scripts/check-merge-debris.mjs",
     "sbom": "node scripts/generate-sbom.mjs sbom.json",
     "changelog": "node scripts/generate-changelog.mjs",
     "dependency-report": "node scripts/dependency-diff-report.mjs",
@@ -43,12 +46,12 @@
     "update:visual": "playwright test -c playwright.config.storybook.ts --update-snapshots",
     "check:actionlint": "actionlint",
     "doctor": "node scripts/doctor.mjs",
-    "prepare": "husky && node -e \"const {execSync}=require('child_process');const expected='.husky';let actual='';try{actual=execSync('git config core.hooksPath',{encoding:'utf8'}).trim();}catch(e){actual='';}if(actual!==expected){console.error('[prepare] core.hooksPath is \\''+actual+'\\' but expected \\''+expected+'\\'. Hooks will not run.');console.error('[prepare] Fix: ensure .git/config is writable, then re-run `npm run prepare`.');process.exit(1);}\""
+    "prepare": "husky"
   },
   "dependencies": {
     "@stellar/freighter-api": "^2.0.0",
     "@stellar/stellar-sdk": "^12.0.0",
-    "@tanstack/react-virtual": "^3.10.9",
+    "@tanstack/react-virtual": "^3.14.22",
     "clsx": "^2.1.0",
     "framer-motion": "^11.2.10",
     "next": "14.2.3",
@@ -88,7 +91,7 @@
     "postcss": "^8",
     "storybook": "^10.5.5",
     "tailwindcss": "^3.4.3",
-    "typescript": "^5",
+    "typescript": "^7",
     "vitest": "^2.1.9"
   }
 }

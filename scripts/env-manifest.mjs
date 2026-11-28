@@ -2,18 +2,17 @@
  * Per-environment expectations (config/environments/*.json) and the
  * cross-field invariants a whole environment map must satisfy. The manifests
  * hold rules only, never secret values. Used by scripts/check-env-vars.mjs.
+ *
+ * This module is the source of truth for the required keys: `npm run check:env`
+ * validates a local environment against these rules. See docs/configuration.md
+ * for the contributor-facing explanation, .env.example for the file to copy
+ * from, and config/environments/*.json for the per-environment manifests
+ * (which may differ between environments).
  */
 
 import { ENV_SCHEMA, NETWORKS } from "../src/lib/env-schema.mjs";
 
 export const ENVIRONMENTS = ["development", "preview", "production"];
-
-/** Where a contributor should put a value for a given environment. */
-export const DESTINATION_FILES = {
-  development: ".env.local",
-  preview: ".env.local",
-  production: ".env.local",
-};
 
 const SCHEMA_NAMES = ENV_SCHEMA.map((v) => v.name);
 const URL_VARS = ["NEXT_PUBLIC_API_URL", "NEXT_PUBLIC_WS_URL", "NEXT_PUBLIC_SITE_URL"];
@@ -77,15 +76,9 @@ export function checkEnvironment(manifest, env) {
   const { environment, requiredVars, networks, allowLocalhost, requireHttps } = manifest;
   const errors = [];
   const raw = (name) => env[name]?.trim() ?? "";
-  const sourceFile = `config/environments/${environment}.json`;
-  const destination = DESTINATION_FILES[environment] ?? ".env.local";
 
   for (const name of requiredVars) {
-    if (raw(name) === "") {
-      errors.push(
-        `${name} is required by ${sourceFile} but is missing; set it in ${destination} (see .env.example)`,
-      );
-    }
+    if (raw(name) === "") errors.push(`${name} must be set in ${environment}`);
   }
 
   const network = raw("NEXT_PUBLIC_NETWORK");
