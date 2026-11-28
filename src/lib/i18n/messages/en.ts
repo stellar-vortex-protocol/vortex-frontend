@@ -2,6 +2,7 @@
 // may contain {placeholder} tokens that are filled in at render time.
 export const en = {
   "compare.copyLink": "Copy comparison link",
+  "compare.copied": "Copied",
   "compare.linkCopied": "Comparison link copied",
   "solverDashboard.active.expiringBadge": "{count} expiring soon",
   "chart.showTable": "View as table",
@@ -76,13 +77,6 @@ export const en = {
   "wave.issues.col.status": "Status",
   "wave.issues.viewPr": "View PR #{number}",
   "wave.issues.col.contributor": "Contributor",
-
-  "contributors.wall.title": "GitHub contributors",
-  "contributors.wall.contributions": "{count} contributions",
-  "contributors.wall.unavailable": "GitHub contributor data is unavailable right now. Please try again later.",
-  "contributors.source.live": "Live",
-  "contributors.source.cache": "Cached",
-  "contributors.source.fallback": "Snapshot",
 
   "calls.title": "Community call notes",
   "calls.description": "Notes, decisions and recordings from past community and governance calls.",
