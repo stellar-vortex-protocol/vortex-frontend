@@ -19,6 +19,15 @@ export type CommandDefinition = {
   run: () => void | Promise<void>;
 };
 
+/**
+ * Stable DOM id for a command's option element in the palette listbox.
+ * Used by `aria-activedescendant` on the palette input so screen readers
+ * announce the highlighted result as the user arrows through the list.
+ */
+export function commandOptionId(commandId: string): string {
+  return `command-option-${commandId}`;
+}
+
 type RegistryState = {
   commands: Record<string, CommandDefinition>;
   register: (commands: CommandDefinition[]) => () => void;
@@ -50,42 +59,4 @@ export function registerCommand(command: CommandDefinition): () => void {
 /** Registers commands for the lifetime of the calling component. */
 export function useRegisterCommands(commands: CommandDefinition[]): void {
   useEffect(() => useCommandRegistry.getState().register(commands), [commands]);
-}
-
-/**
- * Stable DOM id for a command palette result option, used to wire
- * `aria-activedescendant` on the palette input to the highlighted option.
- */
-export function getCommandOptionId(commandId: string): string {
-  return `command-option-${commandId}`;
-}
-
-/**
- * Builds the accessibility props for the command palette results listbox.
- * The container is a `listbox`; each result is an `option` whose
- * `aria-selected` reflects whether it is the currently highlighted match.
- */
-export function getCommandListboxProps(): { role: "listbox"; "aria-label": string } {
-  return { role: "listbox", "aria-label": "Command results" };
-}
-
-export function getCommandOptionProps(
-  commandId: string,
-  isActive: boolean,
-): { id: string; role: "option"; "aria-selected": boolean } {
-  return { id: getCommandOptionId(commandId), role: "option", "aria-selected": isActive };
-}
-
-/**
- * `aria-activedescendant` value for the palette input: the id of the
- * highlighted option, or `undefined` when nothing is highlighted.
- */
-export function getActiveDescendant(activeCommandId: string | null | undefined): string | undefined {
-  return activeCommandId ? getCommandOptionId(activeCommandId) : undefined;
-}
-
-/** Polite live-region text announcing the number of matches. */
-export function getMatchCountAnnouncement(count: number): string {
-  if (count === 0) return "No commands found";
-  return count === 1 ? "1 command available" : `${count} commands available`;
 }
