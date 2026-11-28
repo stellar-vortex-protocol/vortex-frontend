@@ -13,9 +13,9 @@ export function OpenIntentsTab() {
 
   return (
     <div
+      id="solve-panel-open-intents"
       role="tabpanel"
-      id="solve-panel-intents"
-      aria-labelledby="solve-tab-intents"
+      aria-labelledby="solve-tab-open-intents"
       tabIndex={0}
       className="space-y-4"
     >

@@ -34,12 +34,7 @@ export function sortSolvers(solvers: Solver[], field: SortField, direction: Sort
   });
 }
 
-type LeaderboardTabProps = {
-  id?: string;
-  labelledBy?: string;
-};
-
-export function LeaderboardTab({ id, labelledBy }: LeaderboardTabProps = {}) {
+export function LeaderboardTab() {
   const { t } = useTranslation();
   const { solvers, isLoading, error } = useSolvers();
   const [sortField, setSortField] = useState<SortField>("volume");
@@ -58,11 +53,11 @@ export function LeaderboardTab({ id, labelledBy }: LeaderboardTabProps = {}) {
 
   return (
     <div
-      className="card overflow-hidden"
-      id={id}
+      id="solve-panel-leaderboard"
       role="tabpanel"
-      aria-labelledby={labelledBy}
+      aria-labelledby="solve-tab-leaderboard"
       tabIndex={0}
+      className="card overflow-hidden"
     >
       <div className="px-3 sm:px-5 py-3 sm:py-3.5 border-b border-vx-border bg-vx-surface/30 flex flex-wrap items-center justify-between gap-2">
         <span className="text-sm font-semibold text-vx-text">{t("solve.leaderboard.title")}</span>
