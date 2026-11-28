@@ -1,34 +1,16 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
-import { governanceStore } from '@/lib/governanceStore';
-import { isValidStellarAddress } from '@/lib/stellarAddress';
-import { toCsv } from '@/lib/csv';
-
-const STATUSES = ['all', 'passed', 'rejected', 'expired', 'executed'] as const;
-type Status = (typeof STATUSES)[number];
+import { bucketProposalsByMonth, getGovernanceProposals } from '@/lib/governanceStore';
+import { BarChart } from '@/components/charts';
+import { ProposalStatusChip } from '@/components/ProposalStatusChip';
+import {
+  ARCHIVE_STATUSES as STATUSES,
+  filterArchiveProposals,
+  parseStatus,
+  type ArchiveSearchParams,
+} from '@/lib/governanceArchive';
 
 const PAGE_SIZE = 10;
-
-interface ArchiveSearchParams {
-  status?: string;
-  category?: string;
-  from?: string;
-  to?: string;
-  q?: string;
-  sort?: string;
-  page?: string;
-}
-
-function parseStatus(value?: string): Status {
-  return STATUSES.includes((value ?? '') as Status) ? (value as Status) : 'all';
-}
-
-function parseDate(value?: string): number | null {
-  if (!value) return null;
-  const ts = Date.parse(value);
-  return Number.isNaN(ts) ? null : ts;
-}
 
 function parsePage(value?: string): number {
   const n = Number.parseInt(value ?? '1', 10);
@@ -60,29 +42,12 @@ export default async function GovernanceArchivePage({
 }) {
   const status = parseStatus(searchParams.status);
   const category = searchParams.category?.trim() || 'all';
-  const from = parseDate(searchParams.from);
-  const to = parseDate(searchParams.to);
-  const query = searchParams.q?.trim().toLowerCase() ?? '';
   const sort = searchParams.sort === 'oldest' ? 'oldest' : 'newest';
   const page = parsePage(searchParams.page);
 
-  const all = await governanceStore.listProposals();
+  const filtered = filterArchiveProposals(getGovernanceProposals(), searchParams);
 
-  const filtered = all.filter((p) => {
-    if (status !== 'all' && p.status !== status) return false;
-    if (category !== 'all' && p.category !== category) return false;
-    const created = p.createdAt ? Date.parse(p.createdAt) : null;
-    if (from !== null && created !== null && created < from) return false;
-    if (to !== null && created !== null && created > to) return false;
-    if (query && !`${p.title} ${p.summary ?? ''}`.toLowerCase().includes(query)) return false;
-    return true;
-  });
-
-  filtered.sort((a, b) => {
-    const at = a.createdAt ? Date.parse(a.createdAt) : 0;
-    const bt = b.createdAt ? Date.parse(b.createdAt) : 0;
-    return sort === 'oldest' ? at - bt : bt - at;
-  });
+  const timeline = bucketProposalsByMonth(filtered);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
@@ -98,10 +63,12 @@ export default async function GovernanceArchivePage({
     return qs ? `/governance/archive?${qs}` : '/governance/archive';
   };
 
-  const csvHref = `${buildHref({})}${buildHref({}).includes('?') ? '&' : '?'}format=csv`;
+  // CSV is served by the sibling route handler (`export/route.ts`) and covers
+  // every matching row (capped), not just the current page.
+  const csvHref = buildHref({ page: '1' }).replace('/governance/archive', '/governance/archive/export');
 
   return (
-    <main className="mx-auto max-w-5xl px-4 py-8">
+    <main id="main-content" className="mx-auto max-w-5xl px-4 py-8">
       <header className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold">Governance Archive</h1>
@@ -167,6 +134,41 @@ export default async function GovernanceArchivePage({
         </button>
       </form>
 
+      {timeline.length > 0 ? (
+        <BarChart
+          series={timeline}
+          title="Outcomes by month"
+          summary="Archived proposals per month, stacked by outcome: passed, rejected, executed and expired."
+          width={720}
+          height={200}
+          className="mb-6"
+        />
+      ) : (
+        <p className="mb-6 rounded border border-dashed p-6 text-center text-sm text-muted-foreground">
+          No archived outcomes to chart for the selected filters.
+        </p>
+      )}
+
+      {rows.length >= 2 && (
+        <form action="/governance/compare" method="get" className="mb-4 flex flex-wrap items-end gap-3 text-sm">
+          {(['a', 'b'] as const).map((name, i) => (
+            <label key={name} className="flex flex-col gap-1">
+              Compare {i === 0 ? 'first' : 'second'} proposal
+              <select name={name} defaultValue={rows[i]?.id} className="rounded border px-2 py-1">
+                {rows.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.id}: {p.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ))}
+          <button type="submit" className="rounded border px-3 py-2 text-sm">
+            Compare
+          </button>
+        </form>
+      )}
+
       {rows.length === 0 ? (
         <p className="rounded border border-dashed p-6 text-center text-sm text-muted-foreground">
           No proposals match the selected filters.
@@ -179,24 +181,24 @@ export default async function GovernanceArchivePage({
                 <Link href={`/governance/${p.id}`} className="font-medium underline-offset-2 hover:underline">
                   {p.title}
                 </Link>
-                <span className="rounded bg-muted px-2 py-0.5 text-xs uppercase">{p.status}</span>
+                <ProposalStatusChip status={p.status} />
               </div>
               <dl className="mt-2 grid grid-cols-2 gap-2 text-xs text-muted-foreground sm:grid-cols-4">
                 <div>
                   <dt>For</dt>
-                  <dd>{p.tally?.for ?? 0}</dd>
+                  <dd>{p.votesFor}</dd>
                 </div>
                 <div>
                   <dt>Against</dt>
-                  <dd>{p.tally?.against ?? 0}</dd>
+                  <dd>{p.votesAgainst}</dd>
                 </div>
                 <div>
                   <dt>Abstain</dt>
-                  <dd>{p.tally?.abstain ?? 0}</dd>
+                  <dd>{p.votesAbstain ?? 0}</dd>
                 </div>
                 <div>
                   <dt>Execution</dt>
-                  <dd>{p.executed ? 'Executed' : 'Not executed'}</dd>
+                  <dd>{p.status === 'executed' ? 'Executed' : 'Not executed'}</dd>
                 </div>
               </dl>
             </li>
@@ -224,34 +226,5 @@ export default async function GovernanceArchivePage({
         </Link>
       </nav>
     </main>
-  );
-}
-
-export function VoterHistory({ address, votes }: { address: string; votes: Array<{ proposalId: string; choice: string; weight: string; timestamp: string }> }) {
-  if (!isValidStellarAddress(address)) notFound();
-  const csv = toCsv(votes.map((v) => ({ proposalId: v.proposalId, choice: v.choice, weight: v.weight, timestamp: v.timestamp })));
-  return (
-    <section>
-      <h2 className="text-lg font-semibold">Voter history</h2>
-      <a href={`data:text/csv;charset=utf-8,${encodeURIComponent(csv)}`} download={`voter-${address}.csv`} className="text-sm underline">
-        Export CSV
-      </a>
-      {votes.length === 0 ? (
-        <p className="mt-4 text-sm text-muted-foreground">No votes recorded for this address.</p>
-      ) : (
-        <ul className="mt-4 divide-y rounded border">
-          {votes.map((v) => (
-            <li key={`${v.proposalId}-${v.timestamp}`} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
-              <Link href={`/governance/${v.proposalId}`} className="underline-offset-2 hover:underline">
-                {v.proposalId}
-              </Link>
-              <span>{v.choice}</span>
-              <span>{v.weight}</span>
-              <time dateTime={v.timestamp}>{v.timestamp}</time>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
   );
 }

@@ -48,8 +48,8 @@ export function buildIntentsCsv(intents: FeedItem[], columns: readonly string[] 
   return [headers.join(","), ...rows].join("\n");
 }
 
-export function downloadCsv(filename: string, csv: string) {
-  const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+export function downloadCsv(filename: string, csv: string, mimeType = "text/csv;charset=utf-8") {
+  const blob = new Blob([csv], { type: mimeType });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
@@ -72,4 +72,12 @@ export function buildCsv(
     lines.push(row.map((cell) => escapeCsv(String(cell))).join(","));
   }
   return lines.join("\n");
+}
+
+/** Generic row-to-CSV helper; headers come from the first row's keys. */
+export function toCsv(rows: ReadonlyArray<Record<string, string | number | boolean | null | undefined>>): string {
+  if (rows.length === 0) return "";
+  const headers = Object.keys(rows[0]);
+  const lines = rows.map((row) => headers.map((key) => escapeCsv(String(row[key] ?? ""))).join(","));
+  return [headers.join(","), ...lines].join("\n");
 }

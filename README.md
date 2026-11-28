@@ -36,6 +36,10 @@ registrations. Part of the multi-repo Vortex stack — see also
 | `/contributors` | `src/app/contributors/page.tsx` | Drips Wave contribution transparency dashboard parsing repository issue metrics |
 | `/privacy` | `src/app/privacy/page.tsx` | Privacy & local-data center: inventory, export, clear, private mode |
 | `/api/contributors` | `src/app/api/contributors/route.ts` | Cached server-side proxy for GitHub contributors (1 h revalidate, stale-while-error) |
+| `/api/health` | `src/app/api/health/route.ts` | JSON `{ status, version, commit, uptime }` for the uptime monitor; no secrets or config |
+| `/api/issue-prs` | `src/app/api/issue-prs/route.ts` | Resolves completed Wave issue numbers (`?ids=1,2`) to their merged closing PR via the GitHub timeline API (1 h cache, fails soft to no link) |
+| `/governance/archive/export` | `src/app/governance/archive/export/route.ts` | `text/csv` download of the archive rows matching the active filters (same filter code as the page, formula-injection safe, capped at 5000 rows) |
+| `/governance/calls` | `src/app/governance/calls/page.tsx` | Static archive of community call notes from `docs/calls/*.md` (see `docs/community-calls.md`) |
 
 ---
 
@@ -78,8 +82,13 @@ Then proceed with setup:
 ```bash
 npm install
 cp .env.example .env.local
+npm run doctor # checks Node, env, lockfile, hooks, Playwright, ports and backend; prints a fix for each problem
 npm run dev    # http://localhost:3000
 ```
+
+See [CONTRIBUTING.md](./CONTRIBUTING.md) for the 10-minute quick start and the common-failures table.
+
+**Running without a backend:** `npm run dev:mock` serves the frontend against the in-browser MSW mock API (`src/mocks/`), so no relay is needed. Append `?mock=empty`, `?mock=error`, `?mock=slow` or `?mock=large` to a URL to reproduce those UI states. See [docs/testing.md](docs/testing.md#mock-api-msw) for the scenario catalogue.
 
 ### Required Environment Variables
 
@@ -92,12 +101,13 @@ npm run dev    # http://localhost:3000
 | `NEXT_PUBLIC_SOLVER_REGISTRY_CONTRACT` | Solver registry contract ID from `vortex-contract` deployment |
 | `NEXT_PUBLIC_SITE_URL`                 | Canonical site origin, used for absolute Open Graph image URLs |
 | `NEXT_PUBLIC_SLASH_EVENTS_MOCK`        | Optional. `true` serves mock penalty events until the relay exposes `/slash-events` |
+| `NEXT_PUBLIC_MOCK_API`                 | Optional. Set to `1` by `npm run dev:mock` to serve the MSW mock API (see [docs/testing.md](docs/testing.md#mock-api-msw)) |
 
 Optional, **server-only** (never prefix with `NEXT_PUBLIC_`):
 
 | Variable       | Purpose |
 | -------------- | ------- |
-| `GITHUB_TOKEN` | Raises the GitHub API rate limit for `/api/contributors` (read-only, no scopes needed). Without it the route still works, and falls back to the last good response or a bundled snapshot when rate-limited. |
+| `GITHUB_TOKEN` | Raises the GitHub API rate limit for `/api/contributors` and `/api/issue-prs` (read-only, no scopes needed). Without it the route still works, and falls back to the last good response or a bundled snapshot when rate-limited. |
 
 ---
 
@@ -166,6 +176,7 @@ If preview-specific variables are not set, the workflow uses sensible defaults p
 | Script                       | Description                                                       |
 | ---------------------------- | ----------------------------------------------------------------- |
 | `npm run dev`                | Start Next.js local development server                            |
+| `npm run dev:mock`           | Start the dev server against the MSW mock API (no relay needed; `?mock=empty\|error\|slow\|large`) |
 | `npm run build`              | Compile and bundle production application                         |
 | `npm run start`              | Serve production build locally                                    |
 | `npm run lint`               | Run ESLint across codebase                                        |
@@ -180,7 +191,6 @@ If preview-specific variables are not set, the workflow uses sensible defaults p
 | `npm run storybook`          | Start Storybook on http://localhost:6006                          |
 | `npm run build:storybook`    | Build the static Storybook into `storybook-static/`               |
 | `npm run test:visual`        | Run the Storybook visual regression specs (`.storybook/playwright/`) |
-| `npm run changelog`          | Prepend the unreleased changes to `CHANGELOG.md`                  |
 
 ---
 
@@ -214,14 +224,9 @@ The staging deployment targets Stellar Testnet and connects to a staging relay s
 
 ## Operations & Monitoring
 
-### Synthetic Uptime & Health Checks
+### Staging Synthetic Checks
 
-Production availability is monitored automatically via a scheduled GitHub Actions workflow (`.github/workflows/uptime-check.yml`):
-
-- **Frequency:** Probes every 30 minutes with `workflow_dispatch` manual trigger support.
-- **Frontend Probe:** Asserts HTTP `200` response and validates presence of core branding/HTML markup.
-- **Relay Health Probe:** Checks `NEXT_PUBLIC_API_URL/health` to ensure relay backend responsiveness.
-- **Transient Mitigation:** Executes automated retries with backoff before flagging incidents.
+A scheduled Playwright run (`.github/workflows/uptime-check.yml`) exercises the user path on staging every 15 minutes: page load, relay `/health`, live feed, WebSocket open, and a quote request. Failures open or update a single `incident` issue, and recovery closes it. Runbook, configuration, and the status page are in [`docs/synthetic-monitoring.md`](./docs/synthetic-monitoring.md).
 
 ---
 
@@ -351,3 +356,8 @@ public issue for security-sensitive details.
 ## License
 
 [MIT](./LICENSE) © 2025 Vortex Protocol Contributors
+
+## Handsoff notes
+
+<!-- handsoff-issue-895 -->
+- #895: Toast notifications never reach the screen reader

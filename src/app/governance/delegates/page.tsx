@@ -1,151 +1,112 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useVotingPower } from '@/hooks/useVotingPower';
-import { useDelegation } from '@/hooks/useDelegation';
+import Link from 'next/link';
+import { Suspense, useEffect, useState } from 'react';
+import { useDelegation, type DelegateProfile } from '@/hooks/useDelegation';
+import { useQueryState } from '@/hooks/useQueryState';
 import { sanitizeText } from '@/lib/textSafety';
-import { isSameStellarAddress, isValidStellarAddress } from '@/lib/stellarAddress';
-import { secureLogger } from '@/lib/secureLogging';
-
-interface DelegateProfile {
-  address: string;
-  name: string;
-  bio: string;
-  votingPower: number;
-  participationRate: number;
-  proposalsVoted: number;
-}
+import { isSameStellarAddress, isValidStellarPublicKey } from '@/lib/stellarAddress';
+import { MOCK_DELEGATES } from '@/lib/delegateDirectory';
+import { AccountabilityBadge } from '@/components/AccountabilityBadge';
 
 type SortKey = 'votingPower' | 'participationRate' | 'proposalsVoted';
-type FlowStage = 'idle' | 'review' | 'simulate' | 'sign' | 'pending' | 'done';
+const SORT_KEYS: SortKey[] = ['votingPower', 'participationRate', 'proposalsVoted'];
+const DEFAULT_SORT_KEY: SortKey = 'votingPower';
 
-const MOCK_DELEGATES: DelegateProfile[] = [
-  {
-    address: 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF',
-    name: 'Aurora Governance',
-    bio: 'Active voter focused on protocol upgrades and treasury stewardship.',
-    votingPower: 1250000,
-    participationRate: 0.94,
-    proposalsVoted: 87,
-  },
-  {
-    address: 'GBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBWHF',
-    name: 'Nova Collective',
-    bio: 'Community-run delegate prioritising developer tooling and grants.',
-    votingPower: 860000,
-    participationRate: 0.81,
-    proposalsVoted: 64,
-  },
-  {
-    address: 'GCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCWHF',
-    name: 'Meridian Labs',
-    bio: 'Security-first delegate reviewing every proposal before voting.',
-    votingPower: 540000,
-    participationRate: 0.72,
-    proposalsVoted: 51,
-  },
-];
-
-function formatPower(value: number): string {
-  return new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(value);
+function formatPower(value: string): string {
+  return value;
 }
 
 function formatPercent(value: number): string {
   return `${Math.round(value * 100)}%`;
 }
 
-export default function DelegatesPage() {
-  const { votingPower, refresh: refreshVotingPower } = useVotingPower();
-  const {
-    currentDelegate,
-    delegatedPower,
-    history,
-    delegate,
-    revoke,
-    isPending,
-  } = useDelegation();
+function parseSortKey(value: string | null): SortKey {
+  return SORT_KEYS.find((key) => key === value) ?? DEFAULT_SORT_KEY;
+}
 
-  const [search, setSearch] = useState('');
-  const [sortKey, setSortKey] = useState<SortKey>('votingPower');
-  const [selected, setSelected] = useState<DelegateProfile | null>(null);
+function DelegatesPageContent() {
+  const {
+    state,
+    flow,
+    directory,
+    directoryLoading,
+    directoryError,
+    effectiveVotingPower,
+    startDelegate,
+    startRevoke,
+    confirm,
+    cancel,
+    searchDirectory,
+    sortDirectory,
+  } = useDelegation();
+  const { currentDelegate, delegatedPower, history } = state;
+  const { params, update } = useQueryState();
+
+  const [search, setSearch] = useState(() => params.get('q') ?? '');
+  const [sortKey, setSortKey] = useState<SortKey>(() => parseSortKey(params.get('sort')));
   const [manualAddress, setManualAddress] = useState('');
   const [confirmedAddress, setConfirmedAddress] = useState('');
-  const [stage, setStage] = useState<FlowStage>('idle');
-  const [error, setError] = useState<string | null>(null);
+  const [localError, setLocalError] = useState<string | null>(null);
 
-  const filtered = useMemo(() => {
-    const term = search.trim().toLowerCase();
-    const list = term
-      ? MOCK_DELEGATES.filter(
-          (d) =>
-            d.name.toLowerCase().includes(term) ||
-            d.address.toLowerCase().includes(term),
-        )
-      : MOCK_DELEGATES;
-    return [...list].sort((a, b) => b[sortKey] - a[sortKey]);
-  }, [search, sortKey]);
-
-  const targetAddress = selected?.address ?? manualAddress.trim();
-  const isNewAddress = !MOCK_DELEGATES.some((d) => isSameStellarAddress(d.address, targetAddress));
-  const isSelfDelegation = isSameStellarAddress(targetAddress, currentDelegate ?? '');
-  const addressValid = isValidStellarAddress(targetAddress);
-
-  const resetFlow = useCallback(() => {
-    setStage('idle');
-    setError(null);
-    setConfirmedAddress('');
-  }, []);
+  // Deep link from the voter-history page: /governance/delegates?delegate=G...
+  useEffect(() => {
+    const addr = new URLSearchParams(window.location.search).get('delegate');
+    const match = MOCK_DELEGATES.find((d) => isSameStellarAddress(d.address, addr ?? ''));
+    if (match) startDelegate(match.address);
+  }, [startDelegate]);
 
   useEffect(() => {
-    if (stage === 'done') {
-      void refreshVotingPower();
-    }
-  }, [stage, refreshVotingPower]);
+    const q = params.get('q') ?? '';
+    const nextSort = parseSortKey(params.get('sort'));
+    setSearch(q);
+    setSortKey(nextSort);
+    searchDirectory(q);
+    sortDirectory(nextSort);
+  }, [params, searchDirectory, sortDirectory]);
+
+  const isPending = flow.status === 'simulating' || flow.status === 'signing' || flow.status === 'pending';
+  const target = flow.target ?? '';
+  const error = localError ?? (flow.error ? 'Delegation failed. Please try again.' : null);
+
+  const handleSelect = (d: DelegateProfile) => {
+    setManualAddress('');
+    setConfirmedAddress('');
+    setLocalError(null);
+    startDelegate(d.address);
+  };
 
   const handleReview = () => {
-    setError(null);
-    if (!addressValid) {
-      setError('Enter a valid Stellar address.');
+    setLocalError(null);
+    const address = manualAddress.trim();
+    if (!isValidStellarPublicKey(address)) {
+      setLocalError('Enter a valid Stellar address.');
       return;
     }
-    if (isSelfDelegation) {
-      setError('You cannot delegate to your current delegate.');
-      return;
-    }
-    if (isNewAddress && confirmedAddress.trim() !== targetAddress) {
-      setError('Confirm the full address before continuing.');
-      return;
-    }
-    setStage('review');
+    startDelegate(address);
   };
 
-  const handleSimulate = () => setStage('simulate');
-
-  const handleSign = async () => {
-    setStage('sign');
-    try {
-      await delegate(targetAddress);
-      setStage('done');
-    } catch (err) {
-      secureLogger.error('delegation failed', err);
-      setError('Delegation failed. Please try again.');
-      setStage('idle');
+  const handleConfirm = () => {
+    setLocalError(null);
+    if (flow.isSelfDelegation) {
+      setLocalError('You cannot delegate to yourself.');
+      return;
     }
+    if (flow.requiresFullAddressConfirmation && confirmedAddress.trim() !== target) {
+      setLocalError('Confirm the full address before continuing.');
+      return;
+    }
+    void confirm();
   };
 
-  const handleRevoke = async () => {
-    setError(null);
-    try {
-      await revoke();
-      setStage('done');
-    } catch (err) {
-      secureLogger.error('revoke failed', err);
-      setError('Revoke failed. Please try again.');
-    }
+  const handleCancel = () => {
+    setLocalError(null);
+    setConfirmedAddress('');
+    cancel();
   };
 
   return (
-    <main className="mx-auto max-w-5xl px-4 py-8">
+    <main id="main-content" className="mx-auto max-w-5xl px-4 py-8">
       <h1 className="text-2xl font-semibold">Voting delegation</h1>
       <p className="mt-2 text-sm text-muted-foreground">
         Delegate your voting power to a trusted address. Delegation is revocable at any time and
@@ -163,22 +124,25 @@ export default function DelegatesPage() {
           </div>
           <div>
             <dt className="text-xs uppercase text-muted-foreground">Power delegated</dt>
-            <dd className="text-sm">{formatPower(delegatedPower)}</dd>
+            <dd className="text-sm">{delegatedPower}</dd>
           </div>
           <div>
             <dt className="text-xs uppercase text-muted-foreground">Effective voting power</dt>
-            <dd className="text-sm">{formatPower(votingPower)}</dd>
+            <dd className="text-sm">{formatPower(effectiveVotingPower)}</dd>
           </div>
         </dl>
 
         {currentDelegate && (
           <button
             type="button"
-            onClick={handleRevoke}
-            disabled={isPending}
+            onClick={() => {
+              setLocalError(null);
+              startRevoke();
+            }}
+            disabled={isPending || flow.status === 'review'}
             className="mt-4 rounded-md border px-3 py-2 text-sm focus-visible:outline focus-visible:outline-2"
           >
-            {isPending ? 'Revoking…' : 'Revoke delegation'}
+            Revoke delegation
           </button>
         )}
 
@@ -188,8 +152,8 @@ export default function DelegatesPage() {
             <ul className="mt-2 space-y-1 text-sm">
               {history.map((entry) => (
                 <li key={entry.id} className="flex justify-between gap-4">
-                  <span className="font-mono break-all">{entry.delegate ?? 'Revoked'}</span>
-                  <span className="text-muted-foreground">{entry.timestamp}</span>
+                  <span className="font-mono break-all">{entry.action === 'revoke' ? 'Revoked' : entry.delegate}</span>
+                  <span className="text-muted-foreground">{new Date(entry.timestamp).toISOString()}</span>
                 </li>
               ))}
             </ul>
@@ -207,7 +171,11 @@ export default function DelegatesPage() {
             <input
               type="search"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                searchDirectory(e.target.value);
+                update({ q: e.target.value || null });
+              }}
               placeholder="Search by name or address"
               className="w-full rounded-md border px-3 py-2 text-sm"
             />
@@ -216,7 +184,12 @@ export default function DelegatesPage() {
             <span className="sr-only">Sort delegates</span>
             <select
               value={sortKey}
-              onChange={(e) => setSortKey(e.target.value as SortKey)}
+              onChange={(e) => {
+                const next = parseSortKey(e.target.value);
+                setSortKey(next);
+                sortDirectory(next);
+                update({ sort: next === DEFAULT_SORT_KEY ? null : next });
+              }}
               className="rounded-md border px-3 py-2 text-sm"
             >
               <option value="votingPower">Voting power</option>
@@ -226,31 +199,48 @@ export default function DelegatesPage() {
           </label>
         </div>
 
+        {directoryLoading && (
+          <p className="mt-4 text-sm" role="status">
+            Loading delegates…
+          </p>
+        )}
+        {directoryError && (
+          <p className="mt-4 text-sm text-red-600" role="alert">
+            Delegate directory is unavailable.
+          </p>
+        )}
         <ul className="mt-4 space-y-3">
-          {filtered.map((d) => (
+          {directory.map((d) => (
             <li key={d.address} className="rounded-lg border p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <p className="font-medium">{sanitizeText(d.name)}</p>
+                  <p className="flex flex-wrap items-center gap-2 font-medium">
+                    {sanitizeText(d.name)}
+                    <AccountabilityBadge profile={d} />
+                  </p>
                   <p className="font-mono text-xs break-all text-muted-foreground">{d.address}</p>
                 </div>
+                <div className="flex items-center gap-2">
+                <Link
+                  href={`/governance/voter/${d.address}`}
+                  className="rounded-md border px-3 py-1.5 text-sm focus-visible:outline focus-visible:outline-2"
+                >
+                  View voting history
+                </Link>
                 <button
                   type="button"
-                  onClick={() => {
-                    setSelected(d);
-                    setManualAddress('');
-                    resetFlow();
-                  }}
+                  onClick={() => handleSelect(d)}
                   className="rounded-md border px-3 py-1.5 text-sm focus-visible:outline focus-visible:outline-2"
                 >
                   Delegate
                 </button>
+                </div>
               </div>
               <p className="mt-2 text-sm">{sanitizeText(d.bio)}</p>
               <dl className="mt-2 flex flex-wrap gap-4 text-xs text-muted-foreground">
                 <div>
                   <dt className="inline">Power: </dt>
-                  <dd className="inline">{formatPower(d.votingPower)}</dd>
+                  <dd className="inline">{d.votingPower}</dd>
                 </div>
                 <div>
                   <dt className="inline">Participation: </dt>
@@ -274,17 +264,14 @@ export default function DelegatesPage() {
           <span className="text-sm">Address</span>
           <input
             type="text"
-            value={selected ? selected.address : manualAddress}
-            onChange={(e) => {
-              setSelected(null);
-              setManualAddress(e.target.value);
-              resetFlow();
-            }}
+            value={flow.status === 'idle' ? manualAddress : target}
+            readOnly={flow.status !== 'idle'}
+            onChange={(e) => setManualAddress(e.target.value)}
             className="mt-1 w-full rounded-md border px-3 py-2 font-mono text-sm"
           />
         </label>
 
-        {isNewAddress && targetAddress && (
+        {flow.status === 'review' && flow.requiresFullAddressConfirmation && (
           <label className="mt-3 block">
             <span className="text-sm">
               Confirm the full address (address-poisoning defence)
@@ -298,13 +285,19 @@ export default function DelegatesPage() {
           </label>
         )}
 
+        {flow.status === 'review' && flow.isNonExistentAccount && (
+          <p className="mt-3 text-sm text-amber-600">
+            This address is not in the delegate directory and may have no voting history.
+          </p>
+        )}
+
         {error && (
           <p role="alert" className="mt-3 text-sm text-red-600">
             {error}
           </p>
         )}
 
-        {stage === 'idle' && (
+        {flow.status === 'idle' && (
           <button
             type="button"
             onClick={handleReview}
@@ -314,48 +307,50 @@ export default function DelegatesPage() {
           </button>
         )}
 
-        {stage === 'review' && (
+        {flow.status === 'review' && (
           <div className="mt-4 rounded-md border p-3 text-sm">
             <p>
-              You are delegating your voting power to{' '}
-              <span className="font-mono break-all">{targetAddress}</span>. Delegation is revocable
-              and applies to future proposals only.
+              You are {target === currentDelegate ? 'revoking delegation from' : 'delegating your voting power to'}{' '}
+              <span className="font-mono break-all">{target}</span>. Delegation is revocable and
+              applies to future proposals only.
             </p>
             <button
               type="button"
-              onClick={handleSimulate}
+              onClick={handleConfirm}
               className="mt-3 rounded-md border px-3 py-2 focus-visible:outline focus-visible:outline-2"
             >
-              Simulate
+              Simulate, sign &amp; confirm
             </button>
-          </div>
-        )}
-
-        {stage === 'simulate' && (
-          <div className="mt-4 rounded-md border p-3 text-sm">
-            <p>Simulation succeeded. No state changes were made.</p>
             <button
               type="button"
-              onClick={handleSign}
-              className="mt-3 rounded-md border px-3 py-2 focus-visible:outline focus-visible:outline-2"
+              onClick={handleCancel}
+              className="ml-2 mt-3 rounded-md border px-3 py-2 focus-visible:outline focus-visible:outline-2"
             >
-              Sign &amp; delegate
+              Cancel
             </button>
           </div>
         )}
 
-        {(stage === 'sign' || stage === 'pending') && (
+        {isPending && (
           <p className="mt-4 text-sm" role="status">
-            Waiting for signature…
+            {flow.status === 'simulating' ? 'Simulating…' : 'Waiting for signature…'}
           </p>
         )}
 
-        {stage === 'done' && (
+        {flow.status === 'confirmed' && (
           <p className="mt-4 text-sm" role="status">
             Delegation updated. Effective voting power refreshed.
           </p>
         )}
       </section>
     </main>
+  );
+}
+
+export default function DelegatesPage() {
+  return (
+    <Suspense fallback={null}>
+      <DelegatesPageContent />
+    </Suspense>
   );
 }

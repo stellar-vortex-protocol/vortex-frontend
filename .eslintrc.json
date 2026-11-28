@@ -1,5 +1,6 @@
 {
   "extends": "next/core-web-vitals",
+  "ignorePatterns": ["src/lib/generated/**"],
   "rules": {
     "no-console": "error",
     "no-restricted-globals": [
@@ -17,6 +18,10 @@
     {
       "files": ["src/lib/secureLogging.ts"],
       "rules": { "no-console": "off" }
+    },
+    {
+      "files": ["src/lib/buildInfo.ts"],
+      "rules": { "no-restricted-properties": "off" }
     },
     {
       "files": ["src/lib/storage.ts"],

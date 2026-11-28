@@ -3,8 +3,6 @@ name: Deploy PR Preview
 on:
   pull_request:
     types: [opened, reopened, synchronize]
-  pull_request_target:
-    types: [opened, reopened, synchronize]
 
 concurrency:
   group: preview-${{ github.event.pull_request.number }}
@@ -18,8 +16,10 @@ jobs:
   deploy-preview:
     name: Deploy to Preview
     runs-on: ubuntu-latest
+    # Fork PRs do not receive repository secrets, and must not run in a
+    # privileged pull_request_target context.
+    if: github.event.pull_request.head.repo.full_name == github.repository
     outputs:
-      is-fork: ${{ steps.fork-check.outputs.is-fork }}
       deployment-url: ${{ steps.vercel.outputs.deployment-url }}
       deployment-success: ${{ steps.vercel.outputs.deployment-success }}
       build-timestamp: ${{ steps.build.outputs.build-timestamp }}
@@ -27,32 +27,41 @@ jobs:
     steps:
       - name: Check if fork PR
         id: fork-check
+        env:
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          HEAD_OWNER: ${{ github.event.pull_request.head.repo.owner.login }}
+          BASE_REPO: ${{ github.repository }}
         run: |
-          if [ "${{ github.event.pull_request.head.repo.full_name }}" != "${{ github.repository }}" ]; then
+          if [ "$HEAD_REPO" != "$BASE_REPO" ]; then
             echo "is-fork=true" >> $GITHUB_OUTPUT
-            echo "fork-owner=${{ github.event.pull_request.head.repo.owner.login }}" >> $GITHUB_OUTPUT
+            echo "fork-owner=$HEAD_OWNER" >> $GITHUB_OUTPUT
           else
             echo "is-fork=false" >> $GITHUB_OUTPUT
           fi
 
       - name: Checkout code
-        uses: actions/checkout@v7
+        if: steps.fork-check.outputs.is-fork != 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha }}
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        if: steps.fork-check.outputs.is-fork != 'true'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 20
+          node-version-file: '.nvmrc'
           cache: 'npm'
 
       - name: Install dependencies
+        if: steps.fork-check.outputs.is-fork != 'true'
         run: npm ci
 
       - name: Build for preview
+        if: steps.fork-check.outputs.is-fork != 'true'
         id: build
         env:
           # Use staging/non-production backends for PR previews
+          VORTEX_ENV: preview
           NEXT_PUBLIC_API_URL: ${{ secrets.NEXT_PUBLIC_PREVIEW_API_URL || 'https://api.testnet.example.com' }}
           NEXT_PUBLIC_WS_URL: ${{ secrets.NEXT_PUBLIC_PREVIEW_WS_URL || 'wss://api.testnet.example.com/ws' }}
           NEXT_PUBLIC_NETWORK: ${{ secrets.NEXT_PUBLIC_PREVIEW_NETWORK || 'testnet' }}
@@ -63,6 +72,7 @@ jobs:
           echo "build-timestamp=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> $GITHUB_OUTPUT
 
       - name: Deploy to Vercel Preview
+        if: steps.fork-check.outputs.is-fork != 'true'
         id: vercel
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
@@ -96,21 +106,9 @@ jobs:
             echo "deployment-success=false" >> $GITHUB_OUTPUT
           fi
 
-      - name: Comment on PR - Fork PR
-        if: steps.fork-check.outputs.is-fork == 'true'
-        uses: actions/github-script@v9
-        with:
-          script: |
-            github.rest.issues.createComment({
-              issue_number: context.issue.number,
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              body: `### 🔗 Preview Deployment\n\n⚠️ **Fork PR detected**: Preview deployments are not available for pull requests from forks. This is a security measure to prevent exposing sensitive deployment credentials.\n\n**To review changes:**\n1. Clone the repository\n2. Checkout this PR's branch\n3. Run \`npm run dev\` locally\n4. Test with your local backend\n\nThank you for contributing! 🙏`
-            });
-
       - name: Comment on PR - Preview Ready
-        if: steps.fork-check.outputs.is-fork == 'false' && steps.vercel.outputs.deployment-success == 'true'
-        uses: actions/github-script@v9
+        if: steps.vercel.outputs.deployment-success == 'true'
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             github.rest.issues.createComment({
@@ -121,8 +119,8 @@ jobs:
             });
 
       - name: Comment on PR - Deployment Failed
-        if: steps.fork-check.outputs.is-fork == 'false' && steps.vercel.outputs.deployment-success == 'false'
-        uses: actions/github-script@v9
+        if: steps.vercel.outputs.deployment-success == 'false'
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             github.rest.issues.createComment({
@@ -133,8 +131,8 @@ jobs:
             });
 
       - name: Comment on PR - Credentials Missing
-        if: steps.fork-check.outputs.is-fork == 'false' && steps.vercel.outputs.deployment-url == 'CREDENTIALS_MISSING'
-        uses: actions/github-script@v9
+        if: steps.vercel.outputs.deployment-url == 'CREDENTIALS_MISSING'
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             github.rest.issues.createComment({
@@ -147,7 +145,7 @@ jobs:
   preview-checks:
     name: Preview Checks (e2e, Lighthouse, visual diff)
     needs: deploy-preview
-    if: needs.deploy-preview.outputs.is-fork == 'false' && needs.deploy-preview.outputs.deployment-success == 'true'
+    if: needs.deploy-preview.outputs.deployment-success == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -155,14 +153,14 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.event.pull_request.head.sha }}
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 20
+          node-version-file: '.nvmrc'
           cache: 'npm'
 
       - name: Install dependencies
@@ -204,7 +202,7 @@ jobs:
 
       - name: Upload Playwright traces on failure
         if: steps.smoke.outputs.smoke-failed == 'true' || failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: playwright-traces-${{ github.event.pull_request.number }}
           path: |
@@ -243,7 +241,7 @@ jobs:
 
       - name: Upload visual diff bundle
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: visual-diff-${{ github.event.pull_request.number }}
           path: visual-diff/
@@ -252,7 +250,7 @@ jobs:
 
       - name: Upload Lighthouse report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: lighthouse-report-${{ github.event.pull_request.number }}
           path: lighthouse-report/
@@ -261,7 +259,7 @@ jobs:
 
       - name: Build consolidated report and upsert sticky comment
         if: always()
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
         env:
           PREVIEW_URL: ${{ needs.deploy-preview.outputs.deployment-url }}
           SMOKE_FAILED: ${{ steps.smoke.outputs.smoke-failed }}

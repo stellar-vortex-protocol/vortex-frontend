@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Nav } from "@/components/Nav";
 import { Footer } from "@/components/Footer";
@@ -13,19 +13,29 @@ import { useToastStore } from "@/store/toast";
 import { useTranslation } from "@/lib/i18n/I18nProvider";
 import { ApiError } from "@/lib/api";
 import { timeRemaining } from "@/lib/time";
-import { computeSolverStats, estimateEarnings, SOLVER_FEE_BPS } from "@/lib/solverStats";
+import { downloadCsv } from "@/lib/csv";
+import { computeSolverStats, estimateEarnings, formatDecimal, parseDecimal, SOLVER_FEE_BPS } from "@/lib/solverStats";
 import {
   MIN_BOND_USD,
   activeIntents,
   bondHealth,
+  bondShortfall,
+  buildSolverDashboardExport,
   expiringSoon,
   fillCounts,
   inactiveReasons,
+  solverDashboardCsv,
 } from "@/lib/solverDashboard";
+import { BarChart } from "@/components/charts";
 
 const HIDE_BALANCES_KEY = "vortex:solver-dashboard:hide-balances";
 const NOTIFY_EXPIRY_KEY = "vortex:solver-dashboard:notify-expiry";
 const FOCUS_RING = "focus:outline-none focus-visible:ring-2 focus-visible:ring-vx-sage";
+
+/** Renders a chart value with the same 7-dp digits the earnings list shows. */
+function formatEarning(value: number): string {
+  return formatDecimal(parseDecimal(value.toFixed(7))!);
+}
 
 /** Boolean preference persisted in localStorage (falls back to in-memory). */
 function usePersistedFlag(key: string): [boolean, (v: boolean) => void] {
@@ -48,10 +58,13 @@ function usePersistedFlag(key: string): [boolean, (v: boolean) => void] {
   return [value, update];
 }
 
-function Panel({ title, children }: { title: string; children: React.ReactNode }) {
+function Panel({ title, badge, children }: { title: string; badge?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section className="card p-4 sm:p-5" aria-label={title}>
-      <h2 className="eyebrow text-xs mb-3">{title}</h2>
+      <h2 className="eyebrow text-xs mb-3 flex items-center gap-2">
+        {title}
+        {badge}
+      </h2>
       {children}
     </section>
   );
@@ -67,6 +80,7 @@ export default function SolverDashboardPage() {
   const [notifyExpiry, setNotifyExpiry] = usePersistedFlag(NOTIFY_EXPIRY_KEY);
   const [now, setNow] = useState(() => Date.now());
   const notified = useRef(new Set<string>());
+  const hiddenHintId = useId();
 
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 30_000);
@@ -78,15 +92,36 @@ export default function SolverDashboardPage() {
   const myFills = useMemo(() => items.filter((i) => i.solver === solver?.address), [items, solver?.address]);
   const stats30 = useMemo(() => computeSolverStats(myFills, 30, now), [myFills, now]);
   const earnings = useMemo(() => estimateEarnings(myFills), [myFills]);
+  const expiring = useMemo(() => expiringSoon(active, now), [active, now]);
+
+  const exportStats = (format: "csv" | "json") => {
+    if (!solver || !counts) return;
+    const data = buildSolverDashboardExport(
+      {
+        address: solver.address,
+        bondUsd: solver.bondUsd,
+        fills: counts,
+        successRatePct: stats30.successRatePct,
+        earnings,
+      },
+      new Date().toISOString(),
+    );
+    const stamp = data.generatedAt.slice(0, 10);
+    if (format === "csv") {
+      downloadCsv(`vortex-solver-dashboard-${stamp}.csv`, solverDashboardCsv(data));
+    } else {
+      downloadCsv(`vortex-solver-dashboard-${stamp}.json`, JSON.stringify(data, null, 2), "application/json;charset=utf-8");
+    }
+  };
 
   useEffect(() => {
     if (!notifyExpiry) return;
-    for (const intent of expiringSoon(active, now)) {
+    for (const intent of expiring) {
       if (notified.current.has(intent.id)) continue;
       notified.current.add(intent.id);
       addToast(t("solverDashboard.notify.expiring", { id: intent.id }), "info");
     }
-  }, [active, now, notifyExpiry, addToast, t]);
+  }, [expiring, notifyExpiry, addToast, t]);
 
   const blur = hideBalances ? "blur-sm select-none" : "";
   const notSolver = error instanceof ApiError && error.status === 404;
@@ -126,7 +161,17 @@ export default function SolverDashboardPage() {
             <p className="font-semibold mb-1">{t("solverDashboard.inactive.title")}</p>
             <ul className="list-disc ml-5 text-xs text-vx-muted">
               {reasons.map((r) => (
-                <li key={r}>{t(`solverDashboard.inactive.${r}`, { minBond: MIN_BOND_USD })}</li>
+                <li key={r}>
+                  {t(`solverDashboard.inactive.${r}`, { minBond: MIN_BOND_USD })}
+                  {r === "bondBelowMinimum" && (
+                    <Link
+                      href={`/solve/manage?topUp=${bondShortfall(solver)}`}
+                      className={`ml-2 font-semibold text-vx-sage hover:underline rounded ${FOCUS_RING}`}
+                    >
+                      {t("solverDashboard.inactive.topUpBond", { shortfall: bondShortfall(solver) })}
+                    </Link>
+                  )}
+                </li>
               ))}
             </ul>
           </div>
@@ -141,6 +186,26 @@ export default function SolverDashboardPage() {
             <input type="checkbox" checked={notifyExpiry} onChange={(e) => setNotifyExpiry(e.target.checked)} className={FOCUS_RING} />
             {t("solverDashboard.notifyExpiry")}
           </label>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 text-xs text-vx-muted">
+          {(["csv", "json"] as const).map((format) => (
+            <button
+              key={format}
+              type="button"
+              onClick={() => exportStats(format)}
+              disabled={hideBalances}
+              aria-describedby={hideBalances ? hiddenHintId : undefined}
+              className={`px-3 py-2 rounded-lg border border-vx-border font-semibold hover:text-vx-text hover:border-vx-sage/40 transition-colors disabled:opacity-50 ${FOCUS_RING}`}
+            >
+              {t(`solverDashboard.export.${format}`)}
+            </button>
+          ))}
+          {hideBalances && (
+            <p id={hiddenHintId} className="text-vx-dim">
+              {t("solverDashboard.export.hiddenHint")}
+            </p>
+          )}
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
@@ -175,18 +240,40 @@ export default function SolverDashboardPage() {
             {earnings.length === 0 ? (
               <p className="text-xs text-vx-muted">{t("solverDashboard.earnings.empty")}</p>
             ) : (
-              <ul className={`space-y-1 ${blur}`}>
-                {earnings.map((e) => (
-                  <li key={e.token} className="num text-sm text-vx-text">
-                    {e.amount} {e.token}
-                  </li>
-                ))}
-              </ul>
+              <>
+                <div className={blur}>
+                  <BarChart
+                    title={t("solverDashboard.earnings.chartTitle")}
+                    valueLabel={t("solverDashboard.earnings.valueLabel")}
+                    data={earnings.map((e) => ({ label: e.token, value: Number(e.amount) }))}
+                    formatValue={formatEarning}
+                    showTableLabel={t("chart.showTable")}
+                    hideTableLabel={t("chart.hideTable")}
+                    emptyLabel={t("chart.empty")}
+                  />
+                </div>
+                <ul className={`space-y-1 mt-3 ${blur}`}>
+                  {earnings.map((e) => (
+                    <li key={e.token} className="num text-sm text-vx-text">
+                      {e.amount} {e.token}
+                    </li>
+                  ))}
+                </ul>
+              </>
             )}
             <p className="text-[10px] text-vx-muted mt-2">{t("solverDashboard.earnings.formula", { bps: SOLVER_FEE_BPS })}</p>
           </Panel>
 
-          <Panel title={t("solverDashboard.active.title")}>
+          <Panel
+            title={t("solverDashboard.active.title")}
+            badge={
+              expiring.length > 0 && (
+                <span className="chip bg-vx-amber/15 text-vx-amber num">
+                  {t("solverDashboard.active.expiringBadge", { count: expiring.length })}
+                </span>
+              )
+            }
+          >
             {active.length === 0 ? (
               <p className="text-xs text-vx-muted">{t("solverDashboard.active.empty")}</p>
             ) : (
