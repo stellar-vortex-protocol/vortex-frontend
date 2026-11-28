@@ -2,6 +2,7 @@
 // may contain {placeholder} tokens that are filled in at render time.
 export const en = {
   "compare.copyLink": "Copy comparison link",
+  "compare.copied": "Copied",
   "compare.linkCopied": "Comparison link copied",
   "solverDashboard.active.expiringBadge": "{count} expiring soon",
   "chart.showTable": "View as table",
@@ -27,8 +28,6 @@ export const en = {
     "Lowering the minimum bond from {current} to {proposed} would make {gain} more solvers eligible, out of {total} active solvers.",
   "governance.impact.unchanged": "The proposed minimum bond ({proposed}) equals the current value, so nothing changes.",
   "governance.impact.basis": "Based on {total} active solvers and their current bonds.",
-
-  "solve.deadline.expired": "Expired",
 
   "wave.breadcrumb": "Wave Tracker",
   "wave.eyebrow": "Drips Wave",

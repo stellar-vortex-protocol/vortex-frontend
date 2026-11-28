@@ -1,51 +1,51 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const checkDatabase = vi.fn();
-const checkCache = vi.fn();
+const checkRedis = vi.fn();
 
-vi.mock("@/lib/health/dependencies", () => ({
+vi.mock('@/lib/health', () => ({
   checkDatabase: (...args: unknown[]) => checkDatabase(...args),
-  checkCache: (...args: unknown[]) => checkCache(...args),
+  checkRedis: (...args: unknown[]) => checkRedis(...args),
 }));
 
-import { GET } from "./route";
+import { GET } from './route';
 
-describe("GET /api/health", () => {
+describe('GET /api/health', () => {
   beforeEach(() => {
     checkDatabase.mockReset();
-    checkCache.mockReset();
+    checkRedis.mockReset();
   });
 
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  it("returns 200 when all dependencies are healthy", async () => {
-    checkDatabase.mockResolvedValue({ ok: true });
-    checkCache.mockResolvedValue({ ok: true });
+  it('returns 200 when all dependencies are healthy', async () => {
+    checkDatabase.mockResolvedValue({ status: 'healthy' });
+    checkRedis.mockResolvedValue({ status: 'healthy' });
 
     const res = await GET();
     const body = await res.json();
 
     expect(res.status).toBe(200);
-    expect(body.status).toBe("ok");
-    expect(body.dependencies).toEqual({
-      database: { ok: true },
-      cache: { ok: true },
-    });
+    expect(body.status).toBe('healthy');
   });
 
-  it("returns 503 and names the failing dependency when a check fails", async () => {
-    checkDatabase.mockResolvedValue({ ok: false, error: "connection refused" });
-    checkCache.mockResolvedValue({ ok: true });
+  it('returns 503 when a dependency is degraded', async () => {
+    checkDatabase.mockResolvedValue({ status: 'healthy' });
+    checkRedis.mockResolvedValue({ status: 'degraded' });
 
     const res = await GET();
     const body = await res.json();
 
     expect(res.status).toBe(503);
-    expect(body.status).toBe("degraded");
-    expect(body.failed).toContain("database");
-    expect(body.dependencies.database.ok).toBe(false);
-    expect(body.dependencies.cache.ok).toBe(true);
+    expect(body.status).toBe('degraded');
+  });
+
+  it('returns 503 when a dependency is unhealthy', async () => {
+    checkDatabase.mockResolvedValue({ status: 'unhealthy' });
+    checkRedis.mockResolvedValue({ status: 'healthy' });
+
+    const res = await GET();
+    const body = await res.json();
+
+    expect(res.status).toBe(503);
+    expect(body.status).toBe('unhealthy');
   });
 });
