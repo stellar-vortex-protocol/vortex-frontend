@@ -329,7 +329,7 @@ export function RegistrationWizard() {
             disabled={stepIndex === 0}
             className="px-3 py-1.5 rounded border border-vx-border text-xs text-vx-text disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-vx-sage"
           >
-            {t("solve.wizard.back")}
+            {t("solve.wizard.submit")}
           </button>
           <button
             type="button"
