@@ -6,17 +6,10 @@ import { DEFAULT_LOCALE, translate } from "@/lib/i18n";
 // sibling route handler that shares the page's filter logic.
 export const dynamic = "force-dynamic";
 
-function parseQueryDate(value: string | null): number | null | undefined {
+function parseDateParam(value: string | null): number | null | undefined {
   if (value === null || value.trim() === "") return undefined;
   const ts = Date.parse(value);
   return Number.isNaN(ts) ? null : ts;
-}
-
-function badRequest(message: string): Response {
-  return new Response(message, {
-    status: 400,
-    headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
-  });
 }
 
 export function GET(request: Request) {
@@ -34,6 +27,16 @@ export function GET(request: Request) {
     const value = sp.get(key);
     if (value !== null) params[key] = value;
   }
+
+  const from = parseDateParam(sp.get("from"));
+  const to = parseDateParam(sp.get("to"));
+  if (from === null || to === null) {
+    return Response.json({ error: "Invalid date range: from and to must be parseable dates." }, { status: 400 });
+  }
+  if (from !== undefined && to !== undefined && from > to) {
+    return Response.json({ error: "Invalid date range: from must not be after to." }, { status: 400 });
+  }
+
   return new Response(buildArchiveCsv(getGovernanceProposals(), params), {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
