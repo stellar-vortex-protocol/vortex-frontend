@@ -359,5 +359,5 @@ public issue for security-sensitive details.
 
 ## Handsoff notes
 
-<!-- handsoff-issue-835 -->
-- #835: Popover has no Escape-to-close or focus handling
+<!-- handsoff-issue-895 -->
+- #895: Toast notifications never reach the screen reader
