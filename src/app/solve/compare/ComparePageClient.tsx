@@ -8,6 +8,7 @@ import { Footer } from "@/components/Footer";
 import { EmptyState } from "@/components/EmptyState";
 import { useSolvers } from "@/hooks/useSolvers";
 import { useIntentFeed } from "@/hooks/useIntentFeed";
+import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import { useTranslation } from "@/lib/i18n/I18nProvider";
 import { sanitizeDisplayText } from "@/lib/textSafety";
 import {
@@ -51,6 +52,10 @@ export function ComparePageClient() {
   );
   const { solvers: all, isLoading, error } = useSolvers();
   const { items } = useIntentFeed();
+  const { copy, copied } = useCopyToClipboard();
+
+  // Copies the current URL as-is; richer share-state encoding is out of scope (#26).
+  const copyLink = () => copy(window.location.href, t("compare.linkCopied"));
 
   const solvers: Array<Solver | null> = useMemo(
     () => addresses.map((a) => all.find((s) => normalizeAddress(s.address) === a) ?? null),
@@ -177,7 +182,19 @@ export function ComparePageClient() {
         <Link href="/solve" className="text-xs text-vx-sage hover:underline inline-block rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-vx-sage">
           ← {t("compare.back")}
         </Link>
-        <h1 className="text-lg sm:text-2xl font-bold text-vx-text">{t("compare.title")}</h1>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-lg sm:text-2xl font-bold text-vx-text">{t("compare.title")}</h1>
+          {addresses.length > 0 && (
+            <button
+              type="button"
+              onClick={copyLink}
+              aria-live="polite"
+              className="text-xs text-vx-sage hover:underline rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-vx-sage"
+            >
+              {copied ? t("compare.copied") : t("compare.copyLink")}
+            </button>
+          )}
+        </div>
         {invalid.length > 0 && (
           <p role="alert" className="text-xs text-vx-amber">
             {t("compare.invalid", { count: invalid.length })}

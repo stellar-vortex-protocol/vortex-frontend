@@ -136,6 +136,35 @@
     --vx-focus-ring: rgba(15, 168, 113, 0.5);
   }
 
+
+  /* ── High-contrast theme ─────────────────────────────────────────────────── */
+  html[data-theme="high-contrast"] {
+    color-scheme: dark;
+    --vx-ink:     #000000;
+    --vx-base:    #000000;
+    --vx-surface: #0A0A0A;
+    --vx-card:    #000000;
+    --vx-border:  #FFFFFF;
+    --vx-line:    #FFFFFF;
+    --vx-sage:     #7CFFC4;
+    --vx-sage-dim: #4CEBA8;
+    --vx-sage-bg:  rgba(124, 255, 196, 0.18);
+    --vx-lav:     #C4B5FD;
+    --vx-lav-dim: #A78BFA;
+    --vx-lav-bg:  rgba(196, 181, 253, 0.18);
+    --vx-amber: #FFD166;
+    --vx-rose:  #FF8A8A;
+    --vx-text:  #FFFFFF;
+    --vx-muted: #E5E7EB;
+    --vx-dim:   #9CA3AF;
+    --vx-body-bg:      #000000;
+    --vx-body-radial1: transparent;
+    --vx-body-radial2: transparent;
+    --vx-scrollbar-thumb: #FFFFFF;
+    --vx-selection-bg: #7CFFC4;
+    --vx-focus-ring: #FFD166;
+  }
+
   /* ── Body ────────────────────────────────────────────────────────────────── */
   body {
     background-color: var(--vx-body-bg);
@@ -245,6 +274,40 @@
   .state-dot {
     @apply w-1.5 h-1.5 rounded-full;
   }
+}
+
+/* Quick-fill percentage buttons next to the swap amount input */
+.quick-fill {
+  display: flex;
+  gap: 0.375rem;
+}
+
+.quick-fill-btn {
+  flex: 1;
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--vx-border);
+  background: var(--vx-surface);
+  color: var(--vx-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s;
+}
+
+.quick-fill-btn:hover:not(:disabled) {
+  color: var(--vx-sage);
+  border-color: var(--vx-sage-dim);
+}
+
+.quick-fill-btn:focus-visible {
+  outline: 1.5px solid var(--vx-focus-ring);
+  outline-offset: 2px;
+}
+
+.quick-fill-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 
 /* Swap button gradient */
@@ -437,4 +500,50 @@ html[data-motion="reduce"] *::after {
   .pe-safe {
     padding-inline-end: env(safe-area-inset-right, 0px);
   }
+}
+
+
+/* Bottom-sheet overlay variant (issue #620) */
+.overlay-sheet {}
+
+@media (max-width: 639px) {
+  .overlay-sheet {
+    position: fixed;
+    inset-inline: 0;
+    bottom: 0;
+    top: auto;
+    right: auto;
+    left: 0;
+    margin-top: 0;
+    width: 100%;
+    max-width: 100%;
+    border-radius: 1rem 1rem 0 0;
+    padding-bottom: max(1rem, env(safe-area-inset-bottom));
+    box-shadow: 0 -8px 24px rgb(0 0 0 / 0.18);
+    z-index: 50;
+    animation: overlay-sheet-slide-up 200ms ease-out;
+  }
+}
+
+@keyframes overlay-sheet-slide-up {
+  from {
+    transform: translateY(100%);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .overlay-sheet {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+[data-motion="reduce"] .overlay-sheet {
+  animation: none !important;
+  transition: none !important;
 }

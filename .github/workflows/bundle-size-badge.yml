@@ -16,13 +16,13 @@ jobs:
     # Only run on main branch, and only if CI workflow succeeded
     if: github.event.workflow_run.conclusion == 'success'
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.workflow_run.head_branch }}
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 20
+          node-version-file: '.nvmrc'
           cache: 'npm'
 
       - run: npm ci
@@ -35,19 +35,24 @@ jobs:
           BUNDLE_LINE=$(grep "Client JS bundle size:" /tmp/bundle-output.txt)
           # Extract size in KB from "Client JS bundle size: XXX.X KB (limit: YYY.Y KB)"
           BUNDLE_KB=$(echo "$BUNDLE_LINE" | sed -E 's/.*: ([0-9.]+) KB.*/\1/')
+          # Extract the enforced limit (derived from MAX_BUNDLE_SIZE_BYTES in the script)
+          LIMIT_KB=$(echo "$BUNDLE_LINE" | sed -E 's/.*limit: ([0-9.]+) KB.*/\1/')
           echo "bundle_kb=$BUNDLE_KB" >> $GITHUB_OUTPUT
+          echo "limit_kb=$LIMIT_KB" >> $GITHUB_OUTPUT
 
       - name: Create badge SVG
         run: |
           BUNDLE_KB=${{ steps.bundle.outputs.bundle_kb }}
+          LIMIT_KB=${{ steps.bundle.outputs.limit_kb }}
           
-          # Determine color based on bundle size (under 1.2MB is green, 1.2-1.4 is yellow, over 1.4 is red)
-          if (( $(echo "$BUNDLE_KB < 1200" | bc -l) )); then
-            COLOR="brightgreen"
-          elif (( $(echo "$BUNDLE_KB < 1400" | bc -l) )); then
-            COLOR="yellow"
+          # Color thresholds derive from the limit enforced in CI (MAX_BUNDLE_SIZE_BYTES):
+          # green below 80% of the limit, yellow up to the limit, red above it
+          if (( $(echo "$BUNDLE_KB < $LIMIT_KB * 0.8" | bc -l) )); then
+            COLOR="#4c1"
+          elif (( $(echo "$BUNDLE_KB <= $LIMIT_KB" | bc -l) )); then
+            COLOR="#dfb317"
           else
-            COLOR="red"
+            COLOR="#e05d44"
           fi
           
           # Create badge SVG
@@ -63,7 +68,7 @@ jobs:
             </clipPath>
             <g clip-path="url(#r)">
               <rect width="80" height="20" fill="#555"/>
-              <rect x="80" width="50" height="20" fill="#$COLOR"/>
+              <rect x="80" width="50" height="20" fill="$COLOR"/>
               <rect width="130" height="20" fill="url(#s)" opacity="0.1"/>
             </g>
             <g fill="#fff" text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" text-rendering="geometricPrecision" font-size="11">

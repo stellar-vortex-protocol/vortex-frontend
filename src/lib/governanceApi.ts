@@ -30,6 +30,12 @@ export type GovernanceProposal = {
   status: "active" | "passed" | "rejected";
   votesFor: number;
   votesAgainst: number;
+  /** Optional tally fields; the quorum section is hidden when they are absent. */
+  votesAbstain?: number;
+  totalSupply?: number;
+  quorumFraction?: number;
+  approvalThreshold?: number;
+  abstainCountsTowardQuorum?: boolean;
   createdAt: string;
   deadline: string;
 };
@@ -40,6 +46,8 @@ export type ProposalComment = {
   author: string;
   text: string;
   createdAt: string;
+  /** Top-level comment this replies to; absent for top-level comments. */
+  parentId?: string;
 };
 
 export type ProposalFilters = {

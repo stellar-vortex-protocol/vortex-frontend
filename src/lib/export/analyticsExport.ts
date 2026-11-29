@@ -5,7 +5,15 @@
  */
 
 import { escapeCsv } from "@/lib/csv";
-import type { AnalyticsSummary, AnalyticsVolumePoint, AnalyticsRouteEntry } from "@/lib/analytics";
+import { looksLikeSensitiveBlob } from "@/lib/secureLogging";
+import { isValidStrKey } from "@/lib/stellarAddress";
+import type {
+  AnalyticsSummary,
+  AnalyticsVolumePoint,
+  AnalyticsRouteEntry,
+  ConcentrationResult,
+  TopMover,
+} from "@/lib/analytics";
 
 // ─── CSV export ────────────────────────────────────────────────────────────────
 
@@ -66,13 +74,63 @@ function kpisCsv(summary: AnalyticsSummary): string {
   return [header, ...rows].join("\n");
 }
 
+function slaCsv(slaPanel: AnalyticsSummary["slaPanel"]): string {
+  const header = "metric,value";
+  const { percentiles, sla } = slaPanel;
+  const rows = [
+    `p50Seconds,${escapeCsv(percentiles.p50.toFixed(2))}`,
+    `p90Seconds,${escapeCsv(percentiles.p90.toFixed(2))}`,
+    `p99Seconds,${escapeCsv(percentiles.p99.toFixed(2))}`,
+    `p50SlaMet,${sla.p50}`,
+    `p90SlaMet,${sla.p90}`,
+    `p99SlaMet,${sla.p99}`,
+    `filledCount,${slaPanel.filledCount}`,
+    `pendingCount,${slaPanel.pendingCount}`,
+    `clampedCount,${slaPanel.clampedCount}`,
+  ];
+  return [header, ...rows].join("\n");
+}
+
+function concentrationCsv(concentration: ConcentrationResult): string {
+  const header = "label,sharePercent";
+  const summaryRows = [
+    `# HHI,${escapeCsv(String(concentration.hhi))}`,
+    `# Top1SharePercent,${escapeCsv(concentration.top1SharePct.toFixed(2))}`,
+    `# Top3SharePercent,${escapeCsv(concentration.top3SharePct.toFixed(2))}`,
+    `# Level,${escapeCsv(concentration.level)}`,
+  ];
+  const rows = concentration.entities.map(
+    (e) => `${escapeCsv(e.label)},${escapeCsv(e.sharePct.toFixed(2))}`,
+  );
+  return [...summaryRows, header, ...rows].join("\n");
+}
+
+function topMoversCsv(movers: TopMover[]): string {
+  const header =
+    "label,currentSharePercent,previousSharePercent,deltaSharePercent";
+  const rows = movers.map((m) =>
+    [
+      escapeCsv(m.label),
+      escapeCsv(m.currentSharePct.toFixed(2)),
+      escapeCsv(m.previousSharePct.toFixed(2)),
+      escapeCsv(m.deltaSharePct.toFixed(2)),
+    ].join(","),
+  );
+  return [header, ...rows].join("\n");
+}
+
 /**
  * Build a multi-section CSV bundle for analytics export.
  * Sections are separated by blank lines with section headers.
+ *
+ * `concentration` and `topMovers` are optional so existing callers keep
+ * working; when omitted the corresponding sections are skipped.
  */
 export function buildAnalyticsCsvBundle(
   summary: AnalyticsSummary,
   meta: ExportMeta,
+  concentration?: ConcentrationResult,
+  topMovers?: TopMover[],
 ): string {
   const sections = [
     buildMetaRows(meta),
@@ -81,12 +139,26 @@ export function buildAnalyticsCsvBundle(
     "## Volume Series\n" + volumeSeriesCsv(summary.volumeOverTime),
     "",
     "## Routes\n" + routesCsv(summary.routeBreakdown),
+    "",
+    "## SLA\n" + slaCsv(summary.slaPanel),
   ];
+  if (concentration) {
+    sections.push("", "## Concentration\n" + concentrationCsv(concentration));
+  }
+  if (topMovers) {
+    sections.push("", "## Top Movers\n" + topMoversCsv(topMovers));
+  }
   return sections.join("\n");
 }
 
 // ─── Shareable URL state ──────────────────────────────────────────────────────
 
+/**
+ * Audit (#648): the CSV bundle holds only aggregates (KPI totals, daily volume,
+ * source-chain/destination-token route totals) — no addresses, XDR or
+ * signatures. Share state is filter/view state only. Every value is bounded and
+ * must not look like a Stellar address or XDR blob, enforced on decode.
+ */
 export type AnalyticsShareState = {
   /** Date range start ISO string */
   from?: string;
@@ -99,6 +171,17 @@ export type AnalyticsShareState = {
 };
 
 const SHARE_PARAM = "av"; // analytics-view — short to keep URLs tidy
+const MAX_SHARE_PARAM_LENGTH = 1024;
+const MAX_SHARE_VALUE_LENGTH = 64;
+
+/** True when a share-state value is bounded and carries no address/XDR-shaped data. */
+function isSafeShareValue(v: string): boolean {
+  return (
+    v.length <= MAX_SHARE_VALUE_LENGTH &&
+    !isValidStrKey(v) &&
+    !looksLikeSensitiveBlob(v)
+  );
+}
 
 /**
  * Encode analytics filter state into a URL search-param string.
@@ -106,10 +189,10 @@ const SHARE_PARAM = "av"; // analytics-view — short to keep URLs tidy
  */
 export function encodeShareState(state: AnalyticsShareState): string {
   const compact: Record<string, string> = {};
-  if (state.from) compact.f = state.from;
-  if (state.to) compact.t = state.to;
-  if (state.chain) compact.c = state.chain;
-  if (state.token) compact.tk = state.token;
+  if (state.from && isSafeShareValue(state.from)) compact.f = state.from;
+  if (state.to && isSafeShareValue(state.to)) compact.t = state.to;
+  if (state.chain && isSafeShareValue(state.chain)) compact.c = state.chain;
+  if (state.token && isSafeShareValue(state.token)) compact.tk = state.token;
   return btoa(JSON.stringify(compact));
 }
 
@@ -118,19 +201,20 @@ export function encodeShareState(state: AnalyticsShareState): string {
  * Returns null if the param is missing, malformed, or contains unexpected keys.
  */
 export function decodeShareState(raw: string | null): AnalyticsShareState | null {
-  if (!raw) return null;
+  if (!raw || raw.length > MAX_SHARE_PARAM_LENGTH) return null;
   try {
     const decoded = JSON.parse(atob(raw)) as Record<string, unknown>;
+    if (!decoded || typeof decoded !== "object" || Array.isArray(decoded)) return null;
     const ALLOWED_KEYS = new Set(["f", "t", "c", "tk"]);
     // Validate — reject if any unexpected key is present
     for (const key of Object.keys(decoded)) {
       if (!ALLOWED_KEYS.has(key)) return null;
     }
     const state: AnalyticsShareState = {};
-    if (typeof decoded.f === "string") state.from = decoded.f;
-    if (typeof decoded.t === "string") state.to = decoded.t;
-    if (typeof decoded.c === "string") state.chain = decoded.c;
-    if (typeof decoded.tk === "string") state.token = decoded.tk;
+    if (typeof decoded.f === "string" && isSafeShareValue(decoded.f)) state.from = decoded.f;
+    if (typeof decoded.t === "string" && isSafeShareValue(decoded.t)) state.to = decoded.t;
+    if (typeof decoded.c === "string" && isSafeShareValue(decoded.c)) state.chain = decoded.c;
+    if (typeof decoded.tk === "string" && isSafeShareValue(decoded.tk)) state.token = decoded.tk;
     return state;
   } catch {
     return null;
@@ -151,11 +235,20 @@ export function buildShareUrl(state: AnalyticsShareState): string {
 
 /**
  * Read share state from the current URL (client-side only).
- * Returns null when not in a browser context or param is absent/invalid.
+ * Accepts an optional search query (`?av=...`) or full URL for testing/SSR;
+ * defaults to `window.location.search`. Returns null when the param is
+ * absent/invalid or no browser context is available.
  */
-export function readShareStateFromUrl(): AnalyticsShareState | null {
-  if (typeof window === "undefined") return null;
-  const params = new URLSearchParams(window.location.search);
+export function readShareStateFromUrl(search?: string): AnalyticsShareState | null {
+  let query: string;
+  if (typeof search === "string") {
+    query = search;
+  } else if (typeof window !== "undefined") {
+    query = window.location.search;
+  } else {
+    return null;
+  }
+  const params = new URLSearchParams(query);
   return decodeShareState(params.get(SHARE_PARAM));
 }
 

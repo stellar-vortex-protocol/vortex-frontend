@@ -53,12 +53,27 @@ export const STORAGE_KEYS = {
     retentionMs: DAY,
     owner: "src/hooks/useLocalStorageDraft.ts",
   },
+  intentNotes: {
+    key: "vortex:intent-notes:",
+    prefix: true,
+    purpose: "privacy.purpose.intentNotes",
+    sensitivity: "personal",
+    retentionMs: null,
+    owner: "src/lib/intentNotes.ts",
+  },
   knownAddresses: {
     key: "vortex:knownAddresses",
     purpose: "privacy.purpose.knownAddresses",
     sensitivity: "personal",
     retentionMs: 90 * DAY,
     owner: "src/lib/knownAddresses.ts",
+  },
+  proposalSubscriptions: {
+    key: "vortex:proposalSubscriptions",
+    purpose: "privacy.purpose.proposalSubscriptions",
+    sensitivity: "personal",
+    retentionMs: 90 * DAY,
+    owner: "src/hooks/useProposalSubscriptions.ts",
   },
   columnVisibility: {
     key: "vortex:columns:",

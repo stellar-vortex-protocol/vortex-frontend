@@ -155,13 +155,24 @@ export function highlightSegments(text: string, terms: readonly string[]): Highl
   return segments;
 }
 
-export type Suggestion = { value: string; kind: "status" | "chain" | "token" | "recent" };
+export type Suggestion = {
+  value: string;
+  kind: "status" | "chain" | "token" | "saved" | "recent";
+  /** User-given name, set only for `saved` suggestions. */
+  label?: string;
+};
+export type SavedSuggestionSource = { label: string; query: string };
 
 /**
- * Suggests completions for the last (partial) word of `input`, plus matching
- * recent searches. Returns full replacement query strings.
+ * Suggests completions for the last (partial) word of `input`, then matching
+ * saved searches (#578), then matching recent searches. Returns full replacement query strings.
  */
-export function buildSuggestions(input: string, recent: readonly string[], limit = 8): Suggestion[] {
+export function buildSuggestions(
+  input: string,
+  recent: readonly string[],
+  limit = 8,
+  saved: readonly SavedSuggestionSource[] = [],
+): Suggestion[] {
   const query = readQuery(input);
   const lastSpace = query.lastIndexOf(" ");
   const prefix = query.slice(0, lastSpace + 1);
@@ -184,9 +195,40 @@ export function buildSuggestions(input: string, recent: readonly string[], limit
     }
   }
   const needle = query.trim().toLowerCase();
+  for (const entry of saved) {
+    if (!needle || entry.label.toLowerCase().includes(needle) || entry.query.toLowerCase().includes(needle)) {
+      candidates.push({ value: entry.query, kind: "saved", label: entry.label });
+    }
+  }
   for (const entry of recent) {
     if (!needle || entry.toLowerCase().includes(needle)) candidates.push({ value: entry, kind: "recent" });
   }
   const seen = new Set<string>();
   return candidates.filter((c) => (seen.has(c.value) ? false : (seen.add(c.value), true))).slice(0, limit);
+}
+
+export type DrilldownFilters = {
+  status?: IntentStatus | null;
+  chain?: string | null;
+  token?: string | null;
+  terms?: readonly string[];
+};
+
+/**
+ * Builds an `/explore` URL pre-filtered to the intents behind an analytics
+ * number (#604). Emits only `key:value` tokens that `parseSearch` will accept,
+ * so the destination always resolves to the same filter set.
+ */
+export function buildExploreDrilldownUrl(filters: DrilldownFilters): string {
+  const parts: string[] = [];
+  if (filters.status && readStatus(filters.status) !== "all") parts.push(`status:${filters.status}`);
+  if (filters.chain && readChain(filters.chain) !== "all") parts.push(`chain:${filters.chain.toLowerCase()}`);
+  const token = readToken(filters.token ?? null);
+  if (token) parts.push(`token:${token}`);
+  for (const term of filters.terms ?? []) {
+    const clean = sanitizeDisplayText(term).trim();
+    if (clean) parts.push(clean);
+  }
+  const query = readQuery(parts.join(" "));
+  return query ? `/explore?q=${encodeURIComponent(query)}` : "/explore";
 }

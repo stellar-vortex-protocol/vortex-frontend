@@ -18,11 +18,11 @@ jobs:
       build-id: ${{ steps.build.outputs.build-id }}
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 20
+          node-version-file: '.nvmrc'
           cache: 'npm'
 
       - name: Install dependencies
@@ -31,17 +31,40 @@ jobs:
       - name: Build
         id: build
         env:
+          VORTEX_ENV: production
           NEXT_PUBLIC_API_URL: ${{ secrets.NEXT_PUBLIC_API_URL }}
           NEXT_PUBLIC_WS_URL: ${{ secrets.NEXT_PUBLIC_WS_URL }}
           NEXT_PUBLIC_NETWORK: ${{ secrets.NEXT_PUBLIC_NETWORK }}
+          NEXT_PUBLIC_SITE_URL: ${{ secrets.NEXT_PUBLIC_SITE_URL }}
           NEXT_PUBLIC_SETTLEMENT_CONTRACT: ${{ secrets.NEXT_PUBLIC_SETTLEMENT_CONTRACT }}
           NEXT_PUBLIC_SOLVER_REGISTRY_CONTRACT: ${{ secrets.NEXT_PUBLIC_SOLVER_REGISTRY_CONTRACT }}
+          ERROR_MONITOR_SOURCE_MAPS: ${{ secrets.SENTRY_AUTH_TOKEN != '' && 'true' || 'false' }}
         run: |
           npm run build
           echo "build-id=$(date +%s)" >> $GITHUB_OUTPUT
 
+      - name: Upload source maps to error monitor
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
+          RELEASE: ${{ github.sha }}
+        run: |
+          if [ -z "$SENTRY_AUTH_TOKEN" ] || [ -z "$SENTRY_ORG" ] || [ -z "$SENTRY_PROJECT" ]; then
+            echo "::notice::Error monitor not configured. Skipping source map upload."
+          else
+            npx --yes @sentry/cli@2 releases new "$RELEASE"
+            npx --yes @sentry/cli@2 releases files "$RELEASE" upload-sourcemaps .next/static \
+              --url-prefix '~/_next/static' --rewrite --validate
+            npx --yes @sentry/cli@2 releases finalize "$RELEASE"
+          fi
+
+          # Maps must never be publicly served: strip them from the artifact
+          # whether or not they were uploaded.
+          find .next -name '*.map' -delete
+
       - name: Upload build artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: nextjs-build-${{ steps.build.outputs.build-id }}
           path: .next
@@ -51,7 +74,7 @@ jobs:
         run: node scripts/generate-sbom.mjs sbom.json
 
       - name: Upload SBOM artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: sbom
           path: sbom.json
@@ -67,24 +90,24 @@ jobs:
     environment: production
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 20
+          node-version-file: '.nvmrc'
           cache: 'npm'
 
       - name: Install dependencies
         run: npm ci
 
       - name: Download build artifact
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@fc02353415da80201a0da48ab47022efd7725d11 # v4.3.0
         with:
           name: nextjs-build-${{ needs.build.outputs.build-id }}
           path: .next
 
       - name: Download SBOM artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@fc02353415da80201a0da48ab47022efd7725d11 # v4.3.0
         with:
           name: sbom
           path: .
@@ -119,7 +142,7 @@ jobs:
 
       - name: Create deployment status
         if: steps.deploy.outputs.deployed == 'true'
-        uses: actions/github-script@v9
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             const deployment = await github.rest.repos.createDeployment({

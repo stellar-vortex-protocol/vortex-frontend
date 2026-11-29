@@ -14,21 +14,37 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Nav } from "@/components/Nav";
 import { ConnectWalletButton } from "@/components/ConnectWalletButton";
+import { ProposalStatusChip } from "@/components/ProposalStatusChip";
+import { TimelockBanner } from "@/components/TimelockBanner";
+import { useProposalSubscriptions } from "@/hooks/useProposalSubscriptions";
 import { VotePanel } from "@/components/VotePanel";
 import { VotingPowerPanel } from "@/components/VotingPowerPanel";
+import { QuorumProgress } from "@/components/QuorumProgress";
 import { useWalletStore } from "@/store/wallet";
 import { useProposal, useProposalComments } from "@/hooks/useGovernance";
 import { useVotingPower } from "@/hooks/useVotingPower";
+import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import { timeRemaining } from "@/lib/time";
 import { getMessage } from "@/i18n/messages";
 import { signCommentMessage, verifySignedComment } from "@/lib/wallet/signMessage";
+<<<<<<< HEAD
+<<<<<<< HEAD
+import type { ProposalComment } from "@/lib/governanceApi";
+=======
+import { ProposalPreviewCard } from "../ProposalPreviewCard";
+>>>>>>> origin/pr/728
+=======
+import { COMMENT_MAX_LENGTH } from "@/lib/governanceStore";
+import { computeProposalTally } from "@/lib/governanceImpact";
+import { useTranslation } from "@/lib/i18n/I18nProvider";
+>>>>>>> origin/pr/739
 
-const MAX_COMMENT_LENGTH = 2000;
 const MIN_COMMENT_LENGTH = 1;
 const PAGE_SIZE = 20;
 const RATE_LIMIT_WINDOW_MS = 10_000;
 const RATE_LIMIT_HOURLY = 10;
 const HIDDEN_COMMENTS_KEY = "vx.governance.hiddenComments";
+const HIGHLIGHT_DURATION_MS = 2000;
 
 function truncateAddress(addr: string): string {
   if (!addr || addr.length < 10) return addr;
@@ -108,7 +124,12 @@ function renderSafeMarkdown(text: string): React.ReactNode[] {
   return nodes;
 }
 
+function formatPercent(fraction: number): string {
+  return `${(fraction * 100).toFixed(1)}%`;
+}
+
 export default function ProposalDetailClient({ proposalId }: { proposalId: string }) {
+  const { t } = useTranslation();
   const { isConnected, address: userAddress } = useWalletStore();
 
   const { proposal, isLoading, error } = useProposal(proposalId);
@@ -126,9 +147,24 @@ export default function ProposalDetailClient({ proposalId }: { proposalId: strin
   const [hiddenIds, setHiddenIds] = useState<string[]>([]);
   const [verifiedIds, setVerifiedIds] = useState<Record<string, boolean>>({});
   const postTimestampsRef = useRef<number[]>([]);
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [hashId, setHashId] = useState<string | null>(null);
+  const [highlightId, setHighlightId] = useState<string | null>(null);
+  const handledHashRef = useRef<string | null>(null);
+  const { copy: copyToClipboard } = useCopyToClipboard();
 
   useEffect(() => {
     setHiddenIds(loadHiddenIds());
+  }, []);
+
+  useEffect(() => {
+    const readHash = () => {
+      const hash = window.location.hash.slice(1);
+      setHashId(hash.startsWith("c-") ? hash : null);
+    };
+    readHash();
+    window.addEventListener("hashchange", readHash);
+    return () => window.removeEventListener("hashchange", readHash);
   }, []);
 
   useEffect(() => {
@@ -152,6 +188,51 @@ export default function ProposalDetailClient({ proposalId }: { proposalId: strin
     () => comments.filter((c) => !hiddenIds.includes(c.id)),
     [comments, hiddenIds]
   );
+
+  const pagedComments = visibleComments.slice(0, visibleCount);
+  const hasMore = visibleComments.length > pagedComments.length;
+  const hashIndex = hashId ? visibleComments.findIndex((c) => c.id === hashId) : -1;
+  const hashBeyondPage = hashIndex >= visibleCount;
+
+  const handleLoadOlder = useCallback(() => {
+    setVisibleCount((n) => n + PAGE_SIZE);
+  }, []);
+
+  // Scroll to and briefly highlight the permalinked comment once it is on the page.
+  useEffect(() => {
+    if (!hashId || handledHashRef.current === hashId) return;
+    const index = visibleComments.findIndex((c) => c.id === hashId);
+    if (index === -1 || index >= visibleCount) return;
+    const el = document.getElementById(hashId);
+    if (!el) return;
+    handledHashRef.current = hashId;
+    el.scrollIntoView({ block: "center" });
+    setHighlightId(hashId);
+    const timer = setTimeout(() => setHighlightId(null), HIGHLIGHT_DURATION_MS);
+    return () => clearTimeout(timer);
+  }, [hashId, visibleComments, visibleCount]);
+
+  const handleCopyLink = useCallback(
+    (id: string) => {
+      const url = new URL(window.location.href);
+      url.hash = id;
+      return copyToClipboard(url.toString(), "Comment link copied");
+    },
+    [copyToClipboard]
+  );
+
+  // One level of threading: replies are grouped under their top-level parent.
+  // A reply whose parent is hidden is hidden with it.
+  const { topLevelComments, repliesByParent } = useMemo(() => {
+    const replies: Record<string, ProposalComment[]> = {};
+    for (const c of pagedComments) {
+      if (c.parentId) (replies[c.parentId] ??= []).push(c);
+    }
+    return {
+      topLevelComments: pagedComments.filter((c) => !c.parentId),
+      repliesByParent: replies,
+    };
+  }, [pagedComments]);
 
   const handleHide = useCallback((id: string) => {
     setHiddenIds((prev) => {
@@ -191,6 +272,8 @@ export default function ProposalDetailClient({ proposalId }: { proposalId: strin
     return null;
   }, []);
 
+  const tally = computeProposalTally(proposal);
+
   const handlePostComment = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
@@ -203,7 +286,7 @@ export default function ProposalDetailClient({ proposalId }: { proposalId: strin
       return;
     }
 
-    const validation = validateCommentText(commentText, MAX_COMMENT_LENGTH);
+    const validation = validateCommentText(commentText, COMMENT_MAX_LENGTH);
     if (!validation.valid || commentText.trim().length < MIN_COMMENT_LENGTH) {
       setErrorMsg(validation.error || getMessage("solve.governance.emptyCommentError"));
       return;
@@ -235,6 +318,8 @@ export default function ProposalDetailClient({ proposalId }: { proposalId: strin
       setIsPosting(false);
     }
   };
+
+  const { isSubscribed, toggle: toggleSubscription, reminders } = useProposalSubscriptions(proposal, userAddress ?? null);
 
   const { power } = useVotingPower(userAddress, proposalId);
   const votingPower = power?.total ?? 0;
@@ -300,6 +385,66 @@ export default function ProposalDetailClient({ proposalId }: { proposalId: strin
     );
   }
 
+  const renderComment = (comment: ProposalComment) => (
+    <article
+      key={comment.id}
+      id={comment.id}
+      className={`p-4 rounded-xl bg-vx-surface/40 border border-vx-border space-y-2 scroll-mt-24 transition-shadow ${
+        highlightId === comment.id ? "ring-2 ring-vx-sage" : ""
+      }`}
+    >
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <div className="flex items-center gap-2">
+          <span className="font-mono text-xs text-vx-text">
+            {truncateAddress(comment.author)}
+          </span>
+          <button
+            type="button"
+            onClick={() => void handleCopyAuthor(comment.author)}
+            aria-label={getMessage("solve.governance.copyAuthor")}
+            className="text-[10px] text-vx-dim hover:text-vx-sage transition-colors"
+          >
+            {getMessage("solve.governance.copyAuthor")}
+          </button>
+          {verifiedIds[comment.id] && (
+            <span className="text-[10px] px-2 py-0.5 rounded-full bg-vx-sage-bg text-vx-sage border border-vx-sage/30">
+              {getMessage("solve.governance.verifiedAuthor")}
+            </span>
+          )}
+        </div>
+        <div className="flex items-center gap-2">
+          <time className="text-[10px] text-vx-dim" dateTime={new Date(comment.createdAt).toISOString()}>
+            {new Date(comment.createdAt).toLocaleString()}
+          </time>
+          <button
+            type="button"
+            onClick={() => void handleCopyLink(comment.id)}
+            className="text-[10px] text-vx-dim hover:text-vx-sage transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vx-sage rounded"
+          >
+            Copy link
+          </button>
+          <button
+            type="button"
+            onClick={() => handleReport(comment.id)}
+            className="text-[10px] text-vx-dim hover:text-vx-amber transition-colors"
+          >
+            {getMessage("solve.governance.reportComment")}
+          </button>
+          <button
+            type="button"
+            onClick={() => handleHide(comment.id)}
+            className="text-[10px] text-vx-dim hover:text-vx-text transition-colors"
+          >
+            {getMessage("solve.governance.hideComment")}
+          </button>
+        </div>
+      </div>
+      <p className="text-xs sm:text-sm text-vx-muted leading-relaxed whitespace-pre-line break-words">
+        {renderSafeMarkdown(comment.text)}
+      </p>
+    </article>
+  );
+
   const handlePostComment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!isConnected || !userAddress) return;
@@ -322,17 +467,7 @@ export default function ProposalDetailClient({ proposalId }: { proposalId: strin
             <span className="text-xs px-2 py-0.5 rounded-full bg-vx-surface text-vx-muted border border-vx-border">
               {proposal.category}
             </span>
-            <span
-              className={`text-xs px-2.5 py-0.5 rounded-full font-medium w-fit ${
-                proposal.status === "active"
-                  ? "bg-vx-sage-bg text-vx-sage border border-vx-sage/30"
-                  : proposal.status === "passed"
-                  ? "bg-blue-500/10 text-blue-400 border border-blue-500/30"
-                  : "bg-red-500/10 text-red-400 border border-red-500/30"
-              }`}
-            >
-              {proposal.status}
-            </span>
+            <ProposalStatusChip status={proposal.status} />
           </div>
           <h1 className="text-2xl sm:text-3xl font-bold text-vx-text mb-3">{proposal.title}</h1>
           <p className="text-xs text-vx-muted">
@@ -342,27 +477,88 @@ export default function ProposalDetailClient({ proposalId }: { proposalId: strin
           </p>
         </div>
 
+        <div className="mb-6 space-y-2">
+          <button
+            type="button"
+            onClick={toggleSubscription}
+            disabled={!isConnected}
+            aria-pressed={isSubscribed}
+            className="px-3 py-1.5 text-xs font-semibold text-vx-sage border border-vx-sage/30 rounded-lg hover:bg-vx-sage/10 transition-colors disabled:opacity-50 focus-visible:outline focus-visible:outline-2"
+          >
+            {isSubscribed ? "Notifications on" : "Notify me"}
+          </button>
+          <Link
+            href={`/governance/compare?a=${encodeURIComponent(proposal.id)}`}
+            className="ml-2 px-3 py-1.5 text-xs font-semibold text-vx-sage border border-vx-sage/30 rounded-lg hover:bg-vx-sage/10 transition-colors inline-block focus-visible:outline focus-visible:outline-2"
+          >
+            Compare
+          </Link>
+          {reminders.map((r, i) => (
+            <p key={`${r.kind}-${i}`} role="status" className="text-xs text-vx-sage">
+              {r.message}
+            </p>
+          ))}
+        </div>
+
+        {proposal.status === "queued" && <TimelockBanner timelockEndsAt={proposal.timelockEndsAt} />}
+
         <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
           {/* ── Main column ──────────────────────────────────────────────── */}
           <div className="space-y-6">
-            {/* Proposal Details */}
-            <div className="card p-5 sm:p-6 space-y-4">
-              <h2 className="text-sm font-semibold text-vx-text">Proposal Description</h2>
-              <p className="text-xs sm:text-sm text-vx-muted leading-relaxed whitespace-pre-line">
-                {proposal.description}
-              </p>
-
-          <div className="grid grid-cols-2 sm:grid-cols-2 gap-4 pt-4 border-t border-vx-line">
-            <div className="bg-vx-surface/40 p-3 rounded-lg border border-vx-border">
-              <div className="text-xs text-vx-muted">Votes For</div>
-              <div className="text-lg font-bold text-vx-sage num">{proposal.votesFor.toLocaleString()}</div>
-            </div>
-            <div className="bg-vx-surface/40 p-3 rounded-lg border border-vx-border">
-              <div className="text-xs text-vx-muted">Votes Against</div>
-              <div className="text-lg font-bold text-vx-amber num">{proposal.votesAgainst.toLocaleString()}</div>
-            </div>
-          </div>
-        </div>
+            <ProposalPreviewCard proposal={proposal} />
+            <QuorumProgress proposal={proposal} />
+            {tally && (
+              <section aria-labelledby="quorum-heading" className="card p-5 sm:p-6 space-y-3">
+                <h3 id="quorum-heading" className="text-xs font-semibold text-vx-text">
+                  {t("governance.quorum.title")}
+                </h3>
+                <div>
+                  <div className="flex items-center justify-between text-xs mb-1">
+                    <span className="text-vx-muted">{t("governance.quorum.turnout")}</span>
+                    <span className="num text-vx-text">{formatPercent(tally.turnoutFraction)}</span>
+                  </div>
+                  <div
+                    role="progressbar"
+                    aria-label={t("governance.quorum.turnout")}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={Math.round(Math.min(tally.turnoutFraction, 1) * 100)}
+                    className="relative h-2 rounded-full bg-vx-surface border border-vx-border overflow-hidden"
+                  >
+                    <div
+                      className={`h-full ${tally.quorumMet ? "bg-vx-sage" : "bg-vx-amber"}`}
+                      style={{ width: `${Math.min(tally.turnoutFraction, 1) * 100}%` }}
+                    />
+                    <div
+                      aria-hidden="true"
+                      className="absolute top-0 bottom-0 w-0.5 bg-vx-text"
+                      style={{ left: `${tally.quorumFraction * 100}%` }}
+                    />
+                  </div>
+                  <p className="text-xs text-vx-muted mt-1">
+                    {t("governance.quorum.required", { percent: formatPercent(tally.quorumFraction) })}
+                    {" · "}
+                    <span className={tally.quorumMet ? "text-vx-sage" : "text-vx-amber"}>
+                      {t(tally.quorumMet ? "governance.quorum.met" : "governance.quorum.notMet")}
+                    </span>
+                  </p>
+                </div>
+                <p className="text-xs text-vx-muted">
+                  {t("governance.quorum.approval", {
+                    percent: formatPercent(tally.approvalFraction),
+                    threshold: formatPercent(tally.approvalThreshold),
+                  })}
+                  {" · "}
+                  <span className={tally.approvalMet ? "text-vx-sage" : "text-vx-amber"}>
+                    {t(tally.approvalMet ? "governance.quorum.passing" : "governance.quorum.failing")}
+                  </span>
+                </p>
+                <div className="bg-vx-surface/40 p-3 rounded-lg border border-vx-border">
+                  <div className="text-xs text-vx-muted">{t("governance.quorum.abstain")}</div>
+                  <div className="text-lg font-bold text-vx-text num">{tally.votesAbstain.toLocaleString()}</div>
+                </div>
+              </section>
+            )}
 
         {/* ── Community Discussion / Comment Thread Section ── */}
         <section aria-labelledby="discussion-heading" className="card p-5 sm:p-6">
@@ -437,7 +633,9 @@ export default function ProposalDetailClient({ proposalId }: { proposalId: strin
                   onClick={handleLoadOlder}
                   className="px-3 py-1.5 text-xs font-semibold text-vx-sage border border-vx-sage/30 rounded-lg hover:bg-vx-sage/10 transition-colors"
                 >
-                  {getMessage("solve.governance.loadOlderComments")}
+                  {hashBeyondPage
+                    ? "Load more to find this comment"
+                    : getMessage("solve.governance.loadOlderComments")}
                 </button>
               </div>
             )}
@@ -446,54 +644,15 @@ export default function ProposalDetailClient({ proposalId }: { proposalId: strin
                 No comments posted yet. Be the first to share your thoughts!
               </p>
             ) : (
-              visibleComments.map((comment) => (
-                <article
-                  key={comment.id}
-                  className="p-4 rounded-xl bg-vx-surface/40 border border-vx-border space-y-2"
-                >
-                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-xs text-vx-text">
-                        {truncateAddress(comment.author)}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => void handleCopyAuthor(comment.author)}
-                        aria-label={getMessage("solve.governance.copyAuthor")}
-                        className="text-[10px] text-vx-dim hover:text-vx-sage transition-colors"
-                      >
-                        {getMessage("solve.governance.copyAuthor")}
-                      </button>
-                      {verifiedIds[comment.id] && (
-                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-vx-sage-bg text-vx-sage border border-vx-sage/30">
-                          {getMessage("solve.governance.verifiedAuthor")}
-                        </span>
-                      )}
+              topLevelComments.map((comment) => (
+                <div key={comment.id} className="space-y-3">
+                  {renderComment(comment)}
+                  {repliesByParent[comment.id] && (
+                    <div className="ml-4 sm:ml-8 pl-3 sm:pl-4 border-l border-vx-border space-y-3">
+                      {repliesByParent[comment.id].map(renderComment)}
                     </div>
-                    <div className="flex items-center gap-2">
-                      <time className="text-[10px] text-vx-dim" dateTime={new Date(comment.createdAt).toISOString()}>
-                        {new Date(comment.createdAt).toLocaleString()}
-                      </time>
-                      <button
-                        type="button"
-                        onClick={() => handleReport(comment.id)}
-                        className="text-[10px] text-vx-dim hover:text-vx-amber transition-colors"
-                      >
-                        {getMessage("solve.governance.reportComment")}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleHide(comment.id)}
-                        className="text-[10px] text-vx-dim hover:text-vx-text transition-colors"
-                      >
-                        {getMessage("solve.governance.hideComment")}
-                      </button>
-                    </div>
-                  </div>
-                  <p className="text-xs sm:text-sm text-vx-muted leading-relaxed whitespace-pre-line break-words">
-                    {renderSafeMarkdown(comment.text)}
-                  </p>
-                </article>
+                  )}
+                </div>
               ))
             )}
           </div>
