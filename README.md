@@ -359,5 +359,5 @@ public issue for security-sensitive details.
 
 ## Handsoff notes
 
-<!-- handsoff-issue-812 -->
-- #812: The explore page fetches the full intent list before paginating
+<!-- handsoff-issue-895 -->
+- #895: Toast notifications never reach the screen reader
