@@ -30,8 +30,8 @@ import React, {
  *    virtualised scrolling; if the focused row disappears, focus moves to the
  *    nearest surviving row.
  *
- * Sortable headers render as native <button>s so they are reachable by Tab and
- * toggle on Enter/Space; the active column exposes `aria-sort`.
+ * Sortable headers render a real <button> so they are focusable and operable
+ * with Enter/Space, and the header cell exposes `aria-sort`.
  */
 
 export type SortDirection = 'asc' | 'desc';
@@ -288,7 +288,7 @@ export function DataTable<T>({
   rows,
   getRowKey,
   'aria-label': ariaLabel,
-  'aria-labelledby': ariaLabelledBy,
+  'aria-labelledby': ariaLabelledby,
   selectable = false,
   selectedKeys,
   onSelectionChange,
@@ -307,12 +307,12 @@ export function DataTable<T>({
 
   const visibleColumns = useMemo(() => {
     if (!isMobile) return columns;
-    return columns.filter((col) => (col.priority ?? 0) <= 1);
+    const priorities = columns.map((c) => c.priority ?? 0);
+    const maxPriority = Math.max(0, ...priorities);
+    return columns.filter((c) => (c.priority ?? 0) === maxPriority);
   }, [columns, isMobile]);
 
   const totalRows = rowCount ?? rows.length;
-  const hasInteractiveCells = visibleColumns.some((col) => col.onActivate);
-  const role = selectable || hasInteractiveCells ? 'grid' : 'table';
 
   const handleSort = useCallback(
     (columnId: string) => {
@@ -323,22 +323,23 @@ export function DataTable<T>({
   );
 
   const handleActivate = useCallback(
-    (rowIndex: number, colIndex: number) => {
-      const column = visibleColumns[colIndex];
-      if (!column) return;
-      const row = rows[rowIndex];
-      if (row === undefined) return;
+    (row: number, col: number) => {
+      const column = visibleColumns[col];
+      const rowData = rows[row];
+      if (!column || !rowData) return;
       if (column.onActivate) {
-        column.onActivate(row, rowIndex);
-      } else if (selectable && onSelectionChange) {
-        const key = getRowKey(row, rowIndex);
+        column.onActivate(rowData, rowStartIndex + row);
+        return;
+      }
+      if (selectable && onSelectionChange) {
+        const key = getRowKey(rowData, rowStartIndex + row);
         const next = new Set(selectedKeys ?? []);
         if (next.has(key)) next.delete(key);
         else next.add(key);
         onSelectionChange(next);
       }
     },
-    [visibleColumns, rows, selectable, onSelectionChange, selectedKeys, getRowKey],
+    [visibleColumns, rows, rowStartIndex, selectable, onSelectionChange, selectedKeys, getRowKey],
   );
 
   const nav = useGridNavigation({
@@ -348,107 +349,103 @@ export function DataTable<T>({
     onActivate: handleActivate,
   });
 
-  const labelledBy = ariaLabelledBy ?? (caption ? captionId : undefined);
+  const role = selectable ? 'grid' : 'table';
+  const labelledBy = ariaLabelledby ?? (caption ? captionId : undefined);
 
   return (
     <GridNavContext.Provider value={nav}>
-      <div className={className}>
-        <table
-          role={role}
-          aria-label={ariaLabel}
-          aria-labelledby={labelledBy}
-          aria-rowcount={totalRows}
-          className="w-full border-collapse text-sm"
-        >
-          {caption ? (
-            <caption id={captionId} className="sr-only">
-              {caption}
-            </caption>
-          ) : null}
-          <thead>
-            <tr role="row">
-              {visibleColumns.map((column) => {
-                const sortable = Boolean(column.sortable && onSortChange);
-                const ariaSort = sortable ? ariaSortFor(sort, column.id) : undefined;
+      <table
+        role={role}
+        aria-label={ariaLabel}
+        aria-labelledby={labelledBy}
+        aria-rowcount={totalRows}
+        className={className}
+        onKeyDown={nav.onKeyDown}
+      >
+        {caption ? <caption id={captionId}>{caption}</caption> : null}
+        <thead>
+          <tr>
+            {visibleColumns.map((column) => {
+              const sortable = Boolean(column.sortable && onSortChange);
+              const align = column.align ?? 'start';
+              const headerClass = [alignClass[align], column.className]
+                .filter(Boolean)
+                .join(' ');
+              if (!sortable) {
                 return (
                   <th
                     key={column.id}
-                    role="columnheader"
                     scope="col"
-                    aria-sort={ariaSort}
-                    className={[
-                      'border-b border-neutral-200 px-3 py-2 font-medium text-neutral-700',
-                      alignClass[column.align ?? 'start'],
-                      column.className,
-                    ]
-                      .filter(Boolean)
-                      .join(' ')}
+                    className={headerClass || undefined}
                   >
-                    {sortable ? (
-                      <button
-                        type="button"
-                        onClick={() => handleSort(column.id)}
-                        className="inline-flex items-center gap-1 rounded-sm font-medium text-inherit focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1"
-                      >
-                        <span>{column.header}</span>
-                        <span aria-hidden="true" className="text-xs text-neutral-500">
-                          {ariaSort === 'ascending' ? '\u25B2' : ariaSort === 'descending' ? '\u25BC' : '\u2195'}
-                        </span>
-                      </button>
-                    ) : (
-                      column.header
-                    )}
+                    {column.header}
                   </th>
                 );
-              })}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row, rowIndex) => {
-              const rowKey = getRowKey(row, rowIndex);
-              const selected = selectable && selectedKeys?.has(rowKey);
-              const cells = visibleColumns.map((column, colIndex) => (
-                <td
-                  key={column.id}
-                  role="gridcell"
-                  tabIndex={nav.tabIndexFor(rowIndex, colIndex)}
-                  ref={nav.cellRef(rowIndex, colIndex)}
-                  onKeyDown={nav.onKeyDown}
-                  onFocus={() => nav.setActive(rowIndex, colIndex)}
-                  aria-selected={selectable ? Boolean(selected) : undefined}
-                  className={[
-                    'border-b border-neutral-100 px-3 py-2',
-                    alignClass[column.align ?? 'start'],
-                    column.className,
-                  ]
-                    .filter(Boolean)
-                    .join(' ')}
-                >
-                  {column.accessor(row, rowIndex)}
-                </td>
-              ));
-              const rowProps: React.HTMLAttributes<HTMLTableRowElement> = {
-                role: 'row',
-                'aria-rowindex': rowStartIndex + rowIndex + 1,
-                'aria-selected': selectable ? Boolean(selected) : undefined,
-                className: selected ? 'bg-blue-50' : undefined,
-              };
-              if (renderRow) {
-                return (
-                  <React.Fragment key={rowKey}>
-                    {renderRow({ row, rowIndex, rowKey, cells, props: rowProps })}
-                  </React.Fragment>
-                );
               }
+              const current = ariaSortFor(sort, column.id);
               return (
-                <tr key={rowKey} {...rowProps}>
-                  {cells}
-                </tr>
+                <th
+                  key={column.id}
+                  scope="col"
+                  aria-sort={current}
+                  className={headerClass || undefined}
+                >
+                  <button
+                    type="button"
+                    onClick={() => handleSort(column.id)}
+                    className="inline-flex items-center gap-1 font-inherit text-inherit"
+                  >
+                    <span>{column.header}</span>
+                    <span aria-hidden="true">
+                      {current === 'ascending' ? '\u25B2' : current === 'descending' ? '\u25BC' : '\u25B4'}
+                    </span>
+                  </button>
+                </th>
               );
             })}
-          </tbody>
-        </table>
-      </div>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row, rowIndex) => {
+            const rowKey = getRowKey(row, rowStartIndex + rowIndex);
+            const selected = selectable && selectedKeys?.has(rowKey);
+            const cells = visibleColumns.map((column, colIndex) => {
+              const align = column.align ?? 'start';
+              const cellClass = [alignClass[align], column.className]
+                .filter(Boolean)
+                .join(' ');
+              return (
+                <td
+                  key={column.id}
+                  role={role === 'grid' ? 'gridcell' : undefined}
+                  tabIndex={role === 'grid' ? nav.tabIndexFor(rowIndex, colIndex) : undefined}
+                  ref={role === 'grid' ? nav.cellRef(rowIndex, colIndex) : undefined}
+                  className={cellClass || undefined}
+                >
+                  {column.accessor(row, rowStartIndex + rowIndex)}
+                </td>
+              );
+            });
+            const rowProps: React.HTMLAttributes<HTMLTableRowElement> = {
+              'aria-selected': selectable ? Boolean(selected) : undefined,
+              'aria-rowindex': rowStartIndex + rowIndex + 1,
+              'data-selected': selected ? '' : undefined,
+            };
+            if (renderRow) {
+              return (
+                <React.Fragment key={rowKey}>
+                  {renderRow({ row, rowIndex, rowKey, cells, props: rowProps })}
+                </React.Fragment>
+              );
+            }
+            return (
+              <tr key={rowKey} {...rowProps}>
+                {cells}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
     </GridNavContext.Provider>
   );
 }
