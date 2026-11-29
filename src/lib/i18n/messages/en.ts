@@ -37,6 +37,8 @@ export const en = {
   "bond.error.tooLarge": "Amount exceeds the maximum top-up of {max}.",
   "bond.error.exceedsAvailable": "Amount exceeds your available bond.",
 
+  "solve.deadline.expired": "Expired",
+
   "wave.breadcrumb": "Wave Tracker",
   "wave.eyebrow": "Drips Wave",
   "wave.title": "Wave Tracker",
