@@ -1,5 +1,6 @@
 import type { ExportRequest, ExportResponse } from "./protocol";
 import { serializeParts } from "./serialize";
+import { scheduleExportReminder, type ReminderCancel } from "./reminder";
 
 const yieldToLoop = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
@@ -74,6 +75,7 @@ export async function handleExportMessage(
       post({ type: "progress", jobId, done, total: items.length });
       await yieldToLoop();
     }
+    cancelReminder();
     post({ type: "complete", jobId, parts });
   } catch (e) {
     // Drop everything buffered so a partial export can never be handed back.

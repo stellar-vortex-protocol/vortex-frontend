@@ -28,6 +28,14 @@ export const es = {
     "Bajar la fianza mínima de {current} a {proposed} haría elegibles a {gain} solvers más, de un total de {total} solvers activos.",
   "governance.impact.unchanged": "La fianza mínima propuesta ({proposed}) es igual al valor actual, por lo que nada cambia.",
   "governance.impact.basis": "Basado en {total} solvers activos y sus fianzas actuales.",
+  "governance.archive.export.invalidDate": "Introduce una fecha de inicio y una fecha de fin válidas para exportar el archivo.",
+  "governance.archive.export.invertedRange": "La fecha de inicio debe ser anterior o igual a la fecha de fin.",
+
+  "bond.error.invalid": "Introduce una cantidad válida.",
+  "bond.error.notFinite": "Introduce una cantidad finita: NaN e Infinity no están permitidos.",
+  "bond.error.zero": "La cantidad debe ser mayor que cero.",
+  "bond.error.tooLarge": "La cantidad supera la recarga máxima de {max}.",
+  "bond.error.exceedsAvailable": "La cantidad supera tu fianza disponible.",
 
   "wave.breadcrumb": "Seguimiento de Wave",
   "wave.eyebrow": "Drips Wave",
@@ -77,6 +85,13 @@ export const es = {
   "wave.issues.col.status": "Estado",
   "wave.issues.viewPr": "Ver PR #{number}",
   "wave.issues.col.contributor": "Colaborador",
+
+  "contributors.wall.title": "Colaboradores de GitHub",
+  "contributors.wall.contributions": "{count} contribuciones",
+  "contributors.wall.unavailable": "Los datos de colaboradores de GitHub no están disponibles ahora. Inténtalo más tarde.",
+  "contributors.source.live": "En vivo",
+  "contributors.source.cache": "En caché",
+  "contributors.source.fallback": "Instantánea",
 
   "calls.title": "Notas de las llamadas de la comunidad",
   "calls.description": "Notas, decisiones y grabaciones de llamadas anteriores de la comunidad y de gobernanza.",
