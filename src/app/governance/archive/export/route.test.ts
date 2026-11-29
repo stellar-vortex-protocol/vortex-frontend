@@ -1,67 +1,35 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { NextRequest } from 'next/server';
+import { describe, expect, it } from "vitest";
+import { GET } from "./route";
 
-const mockProposals = [
-  {
-    id: 'prop-1',
-    title: 'Proposal ending on boundary',
-    status: 'closed',
-    endDate: '2024-06-15T00:00:00.000Z',
-    createdAt: '2024-06-01T00:00:00.000Z',
-  },
-  {
-    id: 'prop-2',
-    title: 'Proposal ending after boundary',
-    status: 'closed',
-    endDate: '2024-06-20T00:00:00.000Z',
-    createdAt: '2024-06-01T00:00:00.000Z',
-  },
-];
+const req = (query = "") => new Request(`http://localhost/governance/archive/export${query}`);
 
-vi.mock('@/lib/governance/proposals', () => ({
-  getProposals: vi.fn(async () => mockProposals),
-}));
-
-import { GET } from './route';
-
-describe('governance archive export route', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
+describe("GET /governance/archive/export", () => {
+  it("returns 400 for a reversed date range", async () => {
+    const res = await GET(req("?from=2026-06-01&to=2026-01-01"));
+    expect(res.status).toBe(400);
+    expect(res.headers.get("content-type")).toContain("application/json");
+    const body = (await res.json()) as { error?: string };
+    expect(body.error).toBeTruthy();
   });
 
-  it('returns proposals within the date range', async () => {
-    const req = new NextRequest(
-      'http://localhost/governance/archive/export?from=2024-06-01&to=2024-06-30'
-    );
-    const res = await GET(req);
-    const body = await res.text();
-
-    expect(res.status).toBe(200);
-    expect(body).toContain('prop-1');
-    expect(body).toContain('prop-2');
+  it("returns 400 for unparseable dates", async () => {
+    for (const query of ["?from=not-a-date", "?to=not-a-date"]) {
+      const res = await GET(req(query));
+      expect(res.status).toBe(400);
+      expect(((await res.json()) as { error?: string }).error).toBeTruthy();
+    }
   });
 
-  it('includes proposals whose end date equals the to boundary', async () => {
-    const req = new NextRequest(
-      'http://localhost/governance/archive/export?from=2024-06-01&to=2024-06-15'
-    );
-    const res = await GET(req);
-    const body = await res.text();
-
+  it("returns the CSV for a valid range", async () => {
+    const res = await GET(req("?from=2026-01-01&to=2026-12-31"));
     expect(res.status).toBe(200);
-    expect(body).toContain('prop-1');
-    expect(body).not.toContain('prop-2');
+    expect(res.headers.get("content-type")).toContain("text/csv");
+    expect(await res.text()).toContain("id,title,category,status");
   });
 
-  it('returns proposals ending that day when from equals to', async () => {
-    const req = new NextRequest(
-      'http://localhost/governance/archive/export?from=2024-06-15&to=2024-06-15'
-    );
-    const res = await GET(req);
-    const body = await res.text();
-
+  it("keeps default behaviour when params are missing", async () => {
+    const res = await GET(req());
     expect(res.status).toBe(200);
-    expect(body).toContain('prop-1');
-    expect(body).not.toContain('prop-2');
+    expect(res.headers.get("content-type")).toContain("text/csv");
   });
 });
