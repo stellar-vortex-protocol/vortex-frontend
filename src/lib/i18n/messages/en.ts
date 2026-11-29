@@ -31,6 +31,12 @@ export const en = {
   "governance.archive.export.invalidDate": "Enter a valid start and end date to export the archive.",
   "governance.archive.export.invertedRange": "The start date must be on or before the end date.",
 
+  "bond.error.invalid": "Enter a valid amount.",
+  "bond.error.notFinite": "Enter a finite amount — NaN and Infinity are not allowed.",
+  "bond.error.zero": "Amount must be greater than zero.",
+  "bond.error.tooLarge": "Amount exceeds the maximum top-up of {max}.",
+  "bond.error.exceedsAvailable": "Amount exceeds your available bond.",
+
   "wave.breadcrumb": "Wave Tracker",
   "wave.eyebrow": "Drips Wave",
   "wave.title": "Wave Tracker",

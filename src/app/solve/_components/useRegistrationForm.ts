@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer } from "react";
 import { useLocalStorageDraft } from "@/hooks/useLocalStorageDraft";
-import { isValidStellarAddress } from "@/lib/stellarAddress";
+import { isValidStellarAddress } from "@/lib/chain/stellarAddress";
 import { useTranslation } from "@/lib/i18n/I18nProvider";
 import { useWalletStore } from "@/store/wallet";
 
