@@ -1,6 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { fetchHorizonAccount, HorizonError } from "@/lib/chain/horizon";
 import { clientIp } from "@/lib/server/clientIp";
 import { createTokenBucket } from "@/lib/server/rateLimit";
+import { secureLogger } from "@/lib/secureLogging";
 import { isValidStellarPublicKey } from "@/lib/stellarAddress";
 
 export const runtime = "nodejs";
@@ -22,7 +24,8 @@ const takeToken = createTokenBucket(30, 1 / 2);
  * Same-origin proxy to the (fixed, trusted) Horizon instance for the
  * configured network, so the browser CSP `connect-src` stays unchanged.
  * Returns `{ funded: boolean }` — an account that does not exist on the
- * ledger (Horizon 404) is unfunded.
+ * ledger (Horizon 404) is unfunded. Horizon 5xx/timeout yields 502 with a
+ * distinct error code; the raw upstream body is logged server-side only.
  */
 export async function GET(req: NextRequest) {
   if (!takeToken(clientIp(req))) {

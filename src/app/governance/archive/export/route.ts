@@ -1,5 +1,6 @@
 import { getGovernanceProposals } from "@/lib/governanceStore";
 import { buildArchiveCsv, type ArchiveSearchParams } from "@/lib/governanceArchive";
+import { DEFAULT_LOCALE, translate } from "@/lib/i18n";
 
 // `page.tsx` cannot set response headers, so the CSV download lives in a
 // sibling route handler that shares the page's filter logic.
@@ -13,6 +14,14 @@ function parseDateParam(value: string | null): number | null | undefined {
 
 export function GET(request: Request) {
   const sp = new URL(request.url).searchParams;
+  const from = parseQueryDate(sp.get("from"));
+  const to = parseQueryDate(sp.get("to"));
+  if (from === null || to === null) {
+    return badRequest(translate(DEFAULT_LOCALE, "governance.archive.export.invalidDate"));
+  }
+  if (from !== undefined && to !== undefined && from > to) {
+    return badRequest(translate(DEFAULT_LOCALE, "governance.archive.export.invertedRange"));
+  }
   const params: ArchiveSearchParams = {};
   for (const key of ["status", "category", "from", "to", "q", "sort"] as const) {
     const value = sp.get(key);
