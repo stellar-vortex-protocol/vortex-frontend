@@ -17,6 +17,11 @@ export function GET() {
       version: buildInfo.version,
       commit: buildInfo.commit,
       uptime: Math.floor(process.uptime()),
+      ...(healthy ? {} : { failedDependencies: failed }),
+    },
+    {
+      status: healthy ? 200 : 503,
+      headers: { "Cache-Control": "no-store" },
     },
     { status: httpStatus, headers: { "Cache-Control": "no-store" } },
   );

@@ -203,120 +203,101 @@ function BondStep({ state, error, onChange }: { state: WizardState; error: strin
         ))}
       </div>
       <p id="solver-bond-calc" className="text-[11px] text-vx-muted">
-        {units !== null ? formatAmount(units) : "—"} / {formatAmount(min)} {SOLVER_BOND_CONFIG.asset}
+        {t("solve.wizard.bondCalc", { min: formatAmount(min), units: formatAmount(units) })}
       </p>
     </div>
+  );
+}
+
+function ReviewStep({ state }: { state: WizardState }) {
+  const { t } = useTranslation();
+  return (
+    <dl className="space-y-2 text-sm">
+      <div className="flex justify-between gap-4">
+        <dt className="text-vx-muted">{t("solve.register.addressLabel")}</dt>
+        <dd className="text-vx-text font-mono text-xs break-all text-right">{state.address || "—"}</dd>
+      </div>
+      <div className="flex justify-between gap-4">
+        <dt className="text-vx-muted">{t("solve.register.bondLabel")}</dt>
+        <dd className="text-vx-text">${state.bond || "—"}</dd>
+      </div>
+    </dl>
   );
 }
 
 export function RegistrationWizard() {
   const { t } = useTranslation();
   const [state, dispatch] = useReducer(wizardReducer, INITIAL_WIZARD_STATE);
-  const [errors, setErrors] = useState<Partial<Record<WizardStep, string | null>>>({});
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const walletAddress = useWalletStore((s) => s.address);
-  const { register, status: submissionStatus } = useSolverRegistration();
-  const { verify } = useSolverVerification();
-  const { save, clear } = useLocalStorageDraft<WizardDraft>(DRAFT_KEY, DRAFT_TTL_MS);
-  const [stepParam, setStepParam] = useQueryState("step");
   const funded = useAccountFunded(walletAddress);
-
   const eligibility = useMemo(
     () => evaluateEligibility({ walletAddress, funded: funded.funded }),
     [walletAddress, funded.funded],
   );
 
-  const context: WizardContext = useMemo(
-    () => ({ walletAddress, funded: funded.funded, eligibility }),
-    [walletAddress, funded.funded, eligibility],
-  );
+  const stepIndex = WIZARD_STEPS.indexOf(state.step);
+  const stepLabel = t(`solve.wizard.step.${state.step}.title` as MessageKey);
 
-  const currentStep: WizardStep = useMemo(() => {
-    const idx = WIZARD_STEPS.indexOf(stepParam as WizardStep);
-    return idx >= 0 ? (stepParam as WizardStep) : WIZARD_STEPS[0];
-  }, [stepParam]);
+  const goTo = useCallback((step: WizardStep) => {
+    setError(null);
+    dispatch({ type: "goto", step });
+  }, []);
 
-  useEffect(() => {
-    save({ address: state.address, bond: state.bond, step: currentStep });
-  }, [state.address, state.bond, currentStep, save]);
-
-  const goTo = useCallback(
-    (step: WizardStep) => {
-      setStepParam(step);
-    },
-    [setStepParam],
-  );
-
-  const handleNext = useCallback(() => {
-    const result = validateStep(currentStep, state, context);
+  const next = useCallback(() => {
+    const result = validateStep(state.step, state);
     if (!result.ok) {
-      setErrors((prev) => ({ ...prev, [currentStep]: result.error }));
+      setError(result.error);
       return;
     }
-    setErrors((prev) => ({ ...prev, [currentStep]: null }));
-    const idx = WIZARD_STEPS.indexOf(currentStep);
-    const next = WIZARD_STEPS[idx + 1];
-    if (next) goTo(next);
-  }, [currentStep, state, context, goTo]);
+    setError(null);
+    dispatch({ type: "next" });
+  }, [state]);
 
-  const handleBack = useCallback(() => {
-    const idx = WIZARD_STEPS.indexOf(currentStep);
-    const prev = WIZARD_STEPS[idx - 1];
-    if (prev) goTo(prev);
-  }, [currentStep, goTo]);
-
-  const handleSubmit = useCallback(async () => {
-    setSubmitError(null);
-    const result = validateStep("bond", state, context);
-    if (!result.ok) {
-      setErrors((prev) => ({ ...prev, bond: result.error }));
-      return;
-    }
-    setErrors((prev) => ({ ...prev, bond: null }));
-    try {
-      await register({ address: state.address, bond: state.bond });
-      clear();
-    } catch (err) {
-      setSubmitError(err instanceof Error ? err.message : t("solve.wizard.submitError"));
-    }
-  }, [state, context, register, clear, t]);
-
-  const handleFieldChange = useCallback(
-    (field: "address" | "bond", value: string) => {
-      dispatch({ type: "set", field, value });
-      setErrors((prev) => ({ ...prev, [currentStep]: null }));
-    },
-    [currentStep],
-  );
-
-  const stepIndex = WIZARD_STEPS.indexOf(currentStep);
-  const isLast = stepIndex === WIZARD_STEPS.length - 1;
-  const stepError = errors[currentStep] ?? null;
+  const back = useCallback(() => {
+    setError(null);
+    dispatch({ type: "back" });
+  }, []);
 
   return (
-    <div className="space-y-6">
-      <SubmissionStepper status={submissionStatus as SubmissionStatus} />
-      <ol className="flex flex-wrap gap-2" aria-label={t("solve.wizard.steps")}>
-        {WIZARD_STEPS.map((step, i) => (
-          <li key={step}>
-            <button
-              type="button"
-              aria-current={step === currentStep ? "step" : undefined}
-              onClick={() => goTo(step)}
-              className={`px-3 py-1.5 rounded-full text-xs border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-vx-sage ${
-                step === currentStep
-                  ? "border-vx-sage text-vx-sage bg-vx-sage-bg"
-                  : "border-vx-border text-vx-muted hover:text-vx-text"
-              }`}
-            >
-              {i + 1}. {t(`solve.wizard.step.${step}` as MessageKey)}
-            </button>
-          </li>
-        ))}
+    <section aria-labelledby="registration-wizard-title" className="space-y-6">
+      <div>
+        <h1 id="registration-wizard-title" className="text-xl font-semibold text-vx-text">
+          {t("solve.register.title")}
+        </h1>
+        <p className="text-xs text-vx-muted mt-1">{t("solve.register.subtitle")}</p>
+      </div>
+
+      <ol aria-label={t("solve.wizard.progress")} className="flex flex-wrap gap-2">
+        {WIZARD_STEPS.map((step, i) => {
+          const active = step === state.step;
+          return (
+            <li key={step}>
+              <button
+                type="button"
+                onClick={() => goTo(step)}
+                aria-current={active ? "step" : undefined}
+                className={`px-2.5 py-1 rounded text-xs border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-vx-sage ${
+                  active
+                    ? "border-vx-sage/60 bg-vx-sage-bg text-vx-sage"
+                    : "border-vx-border text-vx-muted hover:text-vx-text"
+                }`}
+              >
+                <span aria-hidden="true" className="font-mono mr-1">{i + 1}.</span>
+                {t(`solve.wizard.step.${step}.title` as MessageKey)}
+              </button>
+            </li>
+          );
+        })}
       </ol>
 
-      <div className="bg-vx-surface/40 rounded-xl p-4 border border-vx-border/50">
-        {currentStep === "eligibility" && (
+      <p aria-live="polite" aria-atomic="true" className="sr-only">
+        {t("solve.wizard.announce", { current: stepIndex + 1, total: WIZARD_STEPS.length, title: stepLabel })}
+      </p>
+
+      <div className="bg-vx-surface/40 rounded-xl p-4 border border-vx-border/50 space-y-4">
+        <h2 className="text-sm font-semibold text-vx-text">{stepLabel}</h2>
+        {state.step === "eligibility" && (
           <EligibilityStep
             eligibility={eligibility}
             fundedStatus={funded.status}
@@ -324,52 +305,42 @@ export function RegistrationWizard() {
             onCancelFunded={funded.cancel}
           />
         )}
-        {currentStep === "verify" && (
+        {state.step === "verify" && (
           <VerifyStep
             state={state}
             walletAddress={walletAddress}
-            error={stepError}
-            onChange={(v) => handleFieldChange("address", v)}
+            error={error}
+            onChange={(v) => dispatch({ type: "set", field: "address", value: v })}
           />
         )}
-        {currentStep === "bond" && (
-          <BondStep state={state} error={stepError} onChange={(v) => handleFieldChange("bond", v)} />
+        {state.step === "bond" && (
+          <BondStep
+            state={state}
+            error={error}
+            onChange={(v) => dispatch({ type: "set", field: "bond", value: v })}
+          />
         )}
-      </div>
+        {state.step === "review" && <ReviewStep state={state} />}
 
-      {submitError && <p role="alert" className="text-xs text-red-400">{submitError}</p>}
-
-      <div className="flex items-center justify-between gap-3">
-        <button
-          type="button"
-          onClick={handleBack}
-          disabled={stepIndex === 0}
-          className="px-3 py-2 rounded-lg text-xs border border-vx-border text-vx-text disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-vx-sage"
-        >
-          {t("solve.wizard.back")}
-        </button>
-        {isLast ? (
+        <div className="flex items-center justify-between gap-3 pt-2">
           <button
             type="button"
-            onClick={() => void handleSubmit()}
-            className="px-4 py-2 rounded-lg text-xs font-semibold bg-vx-sage text-vx-bg hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-vx-sage"
+            onClick={back}
+            disabled={stepIndex === 0}
+            className="px-3 py-1.5 rounded border border-vx-border text-xs text-vx-text disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-vx-sage"
           >
             {t("solve.wizard.submit")}
           </button>
-        ) : (
           <button
             type="button"
-            onClick={handleNext}
-            className="px-4 py-2 rounded-lg text-xs font-semibold bg-vx-sage text-vx-bg hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-vx-sage"
+            onClick={next}
+            disabled={stepIndex === WIZARD_STEPS.length - 1}
+            className="px-3 py-1.5 rounded bg-vx-sage text-vx-bg text-xs font-semibold disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-vx-sage"
           >
             {t("solve.wizard.next")}
           </button>
-        )}
+        </div>
       </div>
-
-      <p className="text-[11px] text-vx-muted">
-        <Link href="/solve" className="text-vx-sage hover:underline">{t("solve.wizard.backToSolve")}</Link>
-      </p>
-    </div>
+    </section>
   );
 }
