@@ -16,8 +16,14 @@ const AMOUNT_PATTERN = /^\d+(\.\d{1,7})?$/;
 export function validateBondAmount(raw: string): BondValidationResult {
   const trimmed = raw.trim();
 
-  if (trimmed === "") {
-    return { ok: false, error: "Enter an amount." };
+export function checkBondAmount(kind: BondOperationKind, input: string, state: BondState): BondAmountCheck {
+  const amount = parseAmount(input);
+  if (amount === null) return { error: "invalid", dropsBelowMinimum: false };
+  // Reject NaN, Infinity and -Infinity before any range comparison.
+  if (!Number.isFinite(Number(amount))) return { error: "invalid", dropsBelowMinimum: false };
+  if (amount === ZERO) return { error: "zero", dropsBelowMinimum: false };
+  if (kind === "top-up") {
+    return { error: amount > (parseAmount(MAX_TOP_UP) ?? ZERO) ? "tooLarge" : null, dropsBelowMinimum: false };
   }
 
   const value = Number(trimmed);
