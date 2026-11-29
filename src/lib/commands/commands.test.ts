@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { debounce } from "./debounce";
 import { fuzzyMatch, rankByQuery } from "./fuzzy";
 import { registerCommand, useCommandRegistry } from "./registry";
 import { MAX_RECENT_INTENTS, pushRecentIntent, readRecentIntents } from "./recents";
@@ -11,6 +12,11 @@ describe("fuzzyMatch", () => {
 
   it("scores prefixes above scattered matches", () => {
     expect(fuzzyMatch("con", "Connect")!.score).toBeGreaterThan(fuzzyMatch("con", "Reconnect")!.score);
+  });
+
+  it("returns no match for empty or whitespace-only queries", () => {
+    expect(fuzzyMatch("", "Connect wallet")).toBeNull();
+    expect(fuzzyMatch("   ", "Connect wallet")).toBeNull();
   });
 });
 
@@ -30,6 +36,53 @@ describe("rankByQuery", () => {
     const [hit] = rankByQuery(items, "idioma", (i) => i.title, (i) => i.keywords);
     expect(hit?.item.title).toBe("Switch language");
     expect(hit?.indices).toEqual([]);
+  });
+
+  it("returns no matches for empty or whitespace-only queries", () => {
+    expect(rankByQuery(items, "", (i) => i.title, (i) => i.keywords)).toEqual([]);
+    expect(rankByQuery(items, "  ", (i) => i.title, (i) => i.keywords)).toEqual([]);
+  });
+
+  it("still ranks governance commands for a non-empty query", () => {
+    const commands = [
+      { title: "Open governance" },
+      { title: "Connect wallet" },
+      { title: "Governance archive" },
+    ];
+    const ranked = rankByQuery(commands, "gov", (i) => i.title);
+    expect(ranked.map((r) => r.item.title)).toEqual(["Open governance", "Governance archive"]);
+  });
+});
+
+describe("debounce", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("runs the matcher once for several rapid query changes", () => {
+    vi.useFakeTimers();
+    const matcher = vi.fn();
+    const debounced = debounce(matcher, 100);
+
+    for (const query of ["c", "co", "con", "conn"]) debounced.schedule(query);
+    expect(matcher).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(99);
+    expect(matcher).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(1);
+    expect(matcher).toHaveBeenCalledTimes(1);
+    expect(matcher).toHaveBeenCalledWith("conn");
+  });
+
+  it("drops a pending run when cancelled", () => {
+    vi.useFakeTimers();
+    const matcher = vi.fn();
+    const debounced = debounce(matcher, 100);
+
+    debounced.schedule("conn");
+    debounced.cancel();
+    vi.advanceTimersByTime(200);
+
+    expect(matcher).not.toHaveBeenCalled();
   });
 });
 
