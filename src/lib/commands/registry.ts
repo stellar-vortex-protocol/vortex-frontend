@@ -61,7 +61,40 @@ export function useRegisterCommands(commands: CommandDefinition[]): void {
   useEffect(() => useCommandRegistry.getState().register(commands), [commands]);
 }
 
-/** Returns true when a command id currently resolves to a registered command. */
-export function isRegisteredCommand(id: string): boolean {
-  return Boolean(useCommandRegistry.getState().commands[id]);
+/**
+ * Stable DOM id for a command palette result option, used to wire
+ * `aria-activedescendant` on the palette input to the highlighted option.
+ */
+export function getCommandOptionId(commandId: string): string {
+  return `command-option-${commandId}`;
+}
+
+/**
+ * Builds the accessibility props for the command palette results listbox.
+ * The container is a `listbox`; each result is an `option` whose
+ * `aria-selected` reflects whether it is the currently highlighted match.
+ */
+export function getCommandListboxProps(): { role: "listbox"; "aria-label": string } {
+  return { role: "listbox", "aria-label": "Command results" };
+}
+
+export function getCommandOptionProps(
+  commandId: string,
+  isActive: boolean,
+): { id: string; role: "option"; "aria-selected": boolean } {
+  return { id: getCommandOptionId(commandId), role: "option", "aria-selected": isActive };
+}
+
+/**
+ * `aria-activedescendant` value for the palette input: the id of the
+ * highlighted option, or `undefined` when nothing is highlighted.
+ */
+export function getActiveDescendant(activeCommandId: string | null | undefined): string | undefined {
+  return activeCommandId ? getCommandOptionId(activeCommandId) : undefined;
+}
+
+/** Polite live-region text announcing the number of matches. */
+export function getMatchCountAnnouncement(count: number): string {
+  if (count === 0) return "No commands found";
+  return count === 1 ? "1 command available" : `${count} commands available`;
 }

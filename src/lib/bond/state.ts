@@ -1,4 +1,6 @@
 import { formatAmount, parseAmount, ZERO } from "@/lib/decimal";
+import { checkTrustline, type TrustlineLookup } from "@/lib/chain/trustline";
+import type { Token } from "@/lib/types";
 import type { BondOperationKind, BondState } from "./types";
 
 export type BondStatus = "active" | "inactive" | "invalid";

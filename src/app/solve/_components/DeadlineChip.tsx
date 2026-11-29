@@ -1,50 +1,43 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useTranslations } from "next-intl";
 
-function formatRemaining(ms: number): string {
-  const totalSeconds = Math.max(0, Math.floor(ms / 1000));
-  const days = Math.floor(totalSeconds / 86400);
-  const hours = Math.floor((totalSeconds % 86400) / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  const seconds = totalSeconds % 60;
+import { timeRemaining } from "@/lib/time";
 
-  if (days > 0) return `${days}d ${hours}h`;
-  if (hours > 0) return `${hours}h ${minutes}m`;
-  if (minutes > 0) return `${minutes}m ${seconds}s`;
-  return `${seconds}s`;
-}
-
-export function DeadlineChip({ deadline }: { deadline: number }) {
-  const t = useTranslations("solve");
-  const [now, setNow] = useState(() => Date.now());
-
-  const expired = deadline <= now;
+/**
+ * Inline time-to-deadline label; turns amber in the final five minutes and
+ * flips to the expired state on its own once the deadline elapses.
+ *
+ * A single timeout is scheduled for the deadline (no interval), so the chip
+ * re-renders exactly once when it expires; the timeout is cleared on unmount.
+ */
+export function DeadlineChip({ deadline, now }: { deadline: string; now?: number }) {
+  const deadlineMs = new Date(deadline).getTime();
+  const [current, setCurrent] = useState(() => now ?? Date.now());
 
   useEffect(() => {
-    if (deadline <= Date.now()) return;
+    if (now !== undefined) {
+      setCurrent(now);
+      return;
+    }
+    const remaining = deadlineMs - Date.now();
+    if (!Number.isFinite(remaining) || remaining <= 0) return;
+    const timer = setTimeout(() => setCurrent(Date.now()), remaining);
+    return () => clearTimeout(timer);
+  }, [deadlineMs, now]);
 
-    const id = setInterval(() => {
-      const current = Date.now();
-      setNow(current);
-      if (deadline <= current) clearInterval(id);
-    }, 1000);
-
-    return () => clearInterval(id);
-  }, [deadline]);
-
-  if (expired) {
-    return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-red-500/10 px-2 py-0.5 text-xs font-medium text-red-600 dark:text-red-400">
-        {t("deadline.expired")}
-      </span>
-    );
-  }
+  const expired = current >= deadlineMs;
+  const urgent = !expired && deadlineMs - current < 5 * 60_000;
+  const className = expired ? "text-vx-rose" : urgent ? "text-vx-amber" : undefined;
 
   return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-600 dark:text-amber-400">
-      {formatRemaining(deadline - now)}
-    </span>
+    <time
+      dateTime={deadline}
+      title={new Date(deadline).toLocaleString()}
+      className={className}
+      data-expired={expired ? "true" : undefined}
+    >
+      {timeRemaining(deadline, current)}
+    </time>
   );
 }
