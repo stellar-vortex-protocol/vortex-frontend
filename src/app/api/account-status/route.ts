@@ -39,16 +39,14 @@ export async function GET(req: NextRequest) {
   const horizon = HORIZON_BY_NETWORK[network] ?? "https://horizon-testnet.stellar.org";
 
   try {
-    await fetchHorizonAccount(address, fetch, horizon);
-    return NextResponse.json({ funded: true });
-  } catch (error) {
-    if (error instanceof HorizonError) {
-      if (error.status === 404) return NextResponse.json({ funded: false });
-      // Raw upstream body stays server-side only.
-      secureLogger.error("Horizon account lookup failed", { status: error.status, body: error.body });
-      return NextResponse.json({ error: "horizon-error" }, { status: 502 });
-    }
-    secureLogger.error("Horizon account lookup unavailable", { error: String(error) });
-    return NextResponse.json({ error: "horizon-unavailable" }, { status: 502 });
+    const res = await fetch(`${horizon}/accounts/${address}`, {
+      signal: AbortSignal.timeout(5_000),
+      cache: "no-store",
+    });
+    if (res.status === 404) return NextResponse.json({ funded: false }, { status: 200 });
+    if (!res.ok) return NextResponse.json({ error: "unavailable" }, { status: 502 });
+    return NextResponse.json({ funded: true }, { status: 200 });
+  } catch {
+    return NextResponse.json({ error: "unavailable" }, { status: 502 });
   }
 }
