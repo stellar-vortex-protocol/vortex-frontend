@@ -32,10 +32,11 @@ describe("checkBondAmount", () => {
     expect(checkBondAmount("withdrawal", "80.0000001", state).error).toBe("exceedsAvailable");
   });
 
-  it("rejects NaN, Infinity and -Infinity", () => {
-    expect(checkBondAmount("top-up", "NaN", state).error).toBe("notFinite");
-    expect(checkBondAmount("top-up", "Infinity", state).error).toBe("notFinite");
-    expect(checkBondAmount("top-up", "-Infinity", state).error).toBe("notFinite");
+  it("rejects non-finite amounts with the out-of-range error kind", () => {
+    for (const input of ["NaN", "Infinity", "-Infinity"]) {
+      expect(checkBondAmount("top-up", input, state).error).toBe("invalid");
+      expect(checkBondAmount("withdrawal", input, state).error).toBe("invalid");
+    }
   });
 
   it("flags withdrawals that drop the bond below the minimum", () => {
