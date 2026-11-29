@@ -359,5 +359,5 @@ public issue for security-sensitive details.
 
 ## Handsoff notes
 
-<!-- handsoff-issue-825 -->
-- #825: README quick-start omits the doctor step the project notes require
+<!-- handsoff-issue-895 -->
+- #895: Toast notifications never reach the screen reader
