@@ -16,6 +16,7 @@ const ERROR_KEY: Record<BondAmountError, MessageKey> = {
   zero: "bond.error.zero",
   tooLarge: "bond.error.tooLarge",
   exceedsAvailable: "bond.error.exceedsAvailable",
+  notFinite: "bond.error.notFinite",
 };
 
 function formatCountdown(ms: number): string {
@@ -155,9 +156,16 @@ export default function BondManagePageClient() {
               {t("commands.wallet.connect")}
             </button>
           </div>
-        ) : manager.loadError ? (
-          <div role="alert" className="card p-6 text-sm text-vx-muted">
-            {t("bond.loadError")}
+        ) : loadError ? (
+          <div role="alert" className="card p-6 text-sm space-y-3">
+            <p className="text-vx-text">{t("bond.loadError")}</p>
+            <button
+              type="button"
+              onClick={() => void manager.refresh()}
+              className="text-vx-sage hover:underline"
+            >
+              {t("common.retry")}
+            </button>
           </div>
         ) : !bond || !display ? (
           <div className="card p-6 h-32 animate-pulse" aria-busy="true" />
