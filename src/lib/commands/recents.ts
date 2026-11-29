@@ -1,26 +1,22 @@
-import { getRegisteredCommandIds } from "./registry";
-import { STORAGE_KEYS } from "../storage";
-import { storage } from "../storage";
+import { STORAGE_KEYS } from "@/lib/storage";
+import { storage } from "@/lib/storage";
+import { isRegisteredCommand } from "./registry";
 
-const MAX_RECENTS = 5;
+const MAX_RECENTS = 8;
 
-function readStored(): string[] {
+function readRaw(): string[] {
   const raw = storage.get<string[]>(STORAGE_KEYS.commandRecents);
   if (!Array.isArray(raw)) return [];
   return raw.filter((id): id is string => typeof id === "string");
 }
 
-/**
- * Returns recently used command ids that are still present in the registry.
- * Stored entries are never deleted, so a command that returns later is remembered.
- */
+/** Returns recent command ids, dropping any that no longer exist in the registry. */
 export function getRecentCommandIds(): string[] {
-  const registered = getRegisteredCommandIds();
-  return readStored().filter((id) => registered.has(id));
+  return readRaw().filter((id) => isRegisteredCommand(id));
 }
 
-/** Records a command id as recently used. */
-export function recordRecentCommand(id: string): void {
-  const next = [id, ...readStored().filter((existing) => existing !== id)].slice(0, MAX_RECENTS);
+/** Records a command id as most-recently used. Persisted format is unchanged. */
+export function pushRecentCommandId(id: string): void {
+  const next = [id, ...readRaw().filter((existing) => existing !== id)].slice(0, MAX_RECENTS);
   storage.set(STORAGE_KEYS.commandRecents, next);
 }

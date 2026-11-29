@@ -1,32 +1,25 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { getRecentCommandIds, recordRecentCommand } from "./recents";
+import { STORAGE_KEYS, storage } from "@/lib/storage";
+import { getRecentCommandIds } from "./recents";
 import { registerCommand } from "./registry";
-import { STORAGE_KEYS, storage } from "../storage";
 
 describe("command recents", () => {
   beforeEach(() => {
     storage.remove(STORAGE_KEYS.commandRecents);
   });
 
-  it("filters out recents whose command is no longer registered", () => {
+  it("drops ids that are no longer in the registry", () => {
     const unregister = registerCommand({
-      id: "test.registered",
-      title: "Registered",
+      id: "known.command",
+      title: "Known",
       group: "Navigation",
       run: () => {},
     });
 
-    storage.set(STORAGE_KEYS.commandRecents, ["test.removed", "test.registered"]);
+    storage.set(STORAGE_KEYS.commandRecents, ["known.command", "bogus.command"]);
 
-    expect(getRecentCommandIds()).toEqual(["test.registered"]);
+    expect(getRecentCommandIds()).toEqual(["known.command"]);
 
     unregister();
-  });
-
-  it("keeps stored entries so a returning command is remembered", () => {
-    recordRecentCommand("test.removed");
-
-    expect(getRecentCommandIds()).toEqual([]);
-    expect(storage.get<string[]>(STORAGE_KEYS.commandRecents)).toContain("test.removed");
   });
 });

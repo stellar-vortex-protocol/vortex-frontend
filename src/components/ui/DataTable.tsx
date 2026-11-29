@@ -56,6 +56,12 @@ export interface ColumnDef<T> {
   onActivate?: (row: T, rowIndex: number) => void;
   /** Optional className applied to header and body cells. */
   className?: string;
+  /**
+   * Optional stable row key accessor. When provided on any column, it is used
+   * to derive React keys (and selection identity) so rows keep their identity
+   * across reorders. Falls back to the row index when omitted.
+   */
+  rowKey?: (row: T, rowIndex: number) => string;
 }
 
 export interface DataTableProps<T> {
@@ -343,7 +349,7 @@ export function DataTable<T>({
   );
 
   const nav = useGridNavigation({
-    rowCount: rows.length,
+    rowCount: totalRows,
     colCount: visibleColumns.length,
     isRTL,
     onActivate: handleActivate,

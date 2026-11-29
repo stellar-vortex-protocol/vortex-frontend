@@ -7,7 +7,7 @@ export type BondValidationResult =
   | { ok: true; amount: string }
   | { ok: false; error: string };
 
-const AMOUNT_PATTERN = /^\d+(\.\d{1,7})?$/;
+export type BondAmountError = "invalid" | "notFinite" | "zero" | "tooLarge" | "exceedsAvailable";
 
 /**
  * Validates a bond top-up or withdrawal amount.

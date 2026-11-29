@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer } from "react";
 import { useLocalStorageDraft } from "@/hooks/useLocalStorageDraft";
-import { isValidStellarPublicKey } from "@/lib/stellarAddress";
+import { isValidStellarAddress } from "@/lib/chain/stellarAddress";
 import { useTranslation } from "@/lib/i18n/I18nProvider";
 import { useWalletStore } from "@/store/wallet";
 
@@ -19,6 +19,11 @@ type FormAction =
   | { type: "restore"; draft: RegistrationDraft };
 
 const INITIAL: FormState = { address: "", bond: "", submitted: false };
+
+/** Discriminated result returned by `submit` so callers can tell success from failure. */
+export type RegistrationSubmitResult =
+  | { ok: true; address: string; bond: string }
+  | { ok: false; addressError: string | null; bondError: string | null };
 
 export function registrationReducer(state: FormState, action: FormAction): FormState {
   switch (action.type) {
@@ -67,7 +72,7 @@ export function useRegistrationForm() {
   const { address, bond, submitted } = state;
   // Full StrKey validation (length, G prefix and checksum) so a corrupted key is rejected.
   const addressError =
-    (address && !isValidStellarPublicKey(address)) || (!address && submitted)
+    (address && !isValidStellarAddress(address)) || (!address && submitted)
       ? t("solve.register.validation.invalidAddress")
       : null;
   const bondNum = Number(bond);
@@ -75,6 +80,25 @@ export function useRegistrationForm() {
     (bond && (!Number.isFinite(bondNum) || bondNum < MIN_BOND_USDC)) || (!bond && submitted)
       ? t("solve.register.validation.minimumBond", { minBond: MIN_BOND_USDC })
       : null;
+
+  const markSubmitted = useCallback(() => dispatch({ type: "submit" }), []);
+
+  const submit = useCallback((): RegistrationSubmitResult => {
+    // Mark submitted so field-level errors surface in the UI, then report the outcome.
+    dispatch({ type: "submit" });
+    const validAddress = Boolean(address) && isValidStellarPublicKey(address);
+    const validBond = Boolean(bond) && Number.isFinite(bondNum) && bondNum >= MIN_BOND_USDC;
+    if (!validAddress || !validBond) {
+      return {
+        ok: false,
+        addressError: validAddress ? null : t("solve.register.validation.invalidAddress"),
+        bondError: validBond
+          ? null
+          : t("solve.register.validation.minimumBond", { minBond: MIN_BOND_USDC }),
+      };
+    }
+    return { ok: true, address, bond };
+  }, [address, bond, bondNum, t]);
 
   return {
     address,
@@ -84,7 +108,8 @@ export function useRegistrationForm() {
     isValid: Boolean(address && bond && !addressError && !bondError),
     setAddress,
     setBond,
-    markSubmitted: useCallback(() => dispatch({ type: "submit" }), []),
+    markSubmitted,
+    submit,
     reset: useCallback(() => {
       dispatch({ type: "reset" });
       clearDraft();
