@@ -34,7 +34,12 @@ export function sortSolvers(solvers: Solver[], field: SortField, direction: Sort
   });
 }
 
-export function LeaderboardTab() {
+type LeaderboardTabProps = {
+  id?: string;
+  labelledBy?: string;
+};
+
+export function LeaderboardTab({ id, labelledBy }: LeaderboardTabProps = {}) {
   const { t } = useTranslation();
   const { solvers, isLoading, error } = useSolvers();
   const [sortField, setSortField] = useState<SortField>("volume");
