@@ -64,7 +64,7 @@
     "@commitlint/cli": "^21.2.1",
     "@commitlint/config-conventional": "^21.2.0",
     "@conventional-changelog/template": "^1.4.0",
-    "@playwright/test": "^1.49.1",
+    "@playwright/test": "^1.65.1",
     "@storybook/addon-a11y": "^10.5.5",
     "@storybook/nextjs-vite": "^10.5.5",
     "@storybook/test-runner": "^0.24.4",
