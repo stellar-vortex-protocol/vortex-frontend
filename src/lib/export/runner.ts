@@ -11,10 +11,13 @@ export type ExportWorkerLike = {
   onmessage: ((e: MessageEvent<ExportResponse>) => void) | null;
 };
 
-export type ExportWorkerFactory = () => ExportWorkerLike | null;
+export type ExportWorkerFactory = () => ExportWorkerLike | null | Promise<ExportWorkerLike | null>;
 
-function createExportWorker(): ExportWorkerLike | null {
+async function createExportWorker(): Promise<ExportWorkerLike | null> {
   try {
+    // Dynamic import keeps the worker out of the initial bundle; it is only
+    // fetched the first time an export is requested.
+    await import("./export.worker.ts");
     return new Worker(new URL("./export.worker.ts", import.meta.url), { type: "module" }) as unknown as ExportWorkerLike;
   } catch {
     // Workers unavailable (old Safari, blocked by CSP) - fall back in-thread.
@@ -23,25 +26,27 @@ function createExportWorker(): ExportWorkerLike | null {
 }
 
 let worker: ExportWorkerLike | null = null;
-let workerCreated = false;
+let workerPromise: Promise<ExportWorkerLike | null> | null = null;
 
 /**
  * Returns the shared export worker, constructing it on first use only. The
  * worker is created once and reused for subsequent exports.
  */
-export function getExportWorker(factory: ExportWorkerFactory = createExportWorker): ExportWorkerLike | null {
-  if (!workerCreated) {
-    workerCreated = true;
-    worker = factory();
+export function getExportWorker(factory: ExportWorkerFactory = createExportWorker): Promise<ExportWorkerLike | null> {
+  if (!workerPromise) {
+    workerPromise = Promise.resolve(factory()).then((w) => {
+      worker = w;
+      return w;
+    });
   }
-  return worker;
+  return workerPromise;
 }
 
 /** Test-only hook to reset the lazily created worker. */
 export function resetExportWorker(): void {
   worker?.terminate();
   worker = null;
-  workerCreated = false;
+  workerPromise = null;
 }
 
 /**
@@ -117,14 +122,26 @@ export function startExport(
   };
 
   // Created before the first chunk is posted, and only on the first export.
-  const worker = getExportWorker(workerFactory);
+  let worker: ExportWorkerLike | null = null;
+  let cancelledBeforeLoad = false;
 
-  if (worker) {
-    worker.onmessage = (e) => onMessage(e.data);
-    worker.postMessage({ type: "start", jobId, items, options });
-  } else {
-    void handleExportMessage({ type: "start", jobId, items, options }, cancelledLocal, onMessage);
-  }
+  void getExportWorker(workerFactory)
+    .then((loaded) => {
+      if (cancelledBeforeLoad) {
+        loaded?.terminate();
+        return;
+      }
+      worker = loaded;
+      if (worker) {
+        worker.onmessage = (e) => onMessage(e.data);
+        worker.postMessage({ type: "start", jobId, items, options });
+      } else {
+        void handleExportMessage({ type: "start", jobId, items, options }, cancelledLocal, onMessage);
+      }
+    })
+    .catch((e) => {
+      fail(e instanceof Error ? e : new Error("Export failed"));
+    });
 
   return {
     promise,
@@ -133,7 +150,9 @@ export function startExport(
         worker.terminate();
         settle(null);
       } else {
+        cancelledBeforeLoad = true;
         cancelledLocal.add(jobId);
+        settle(null);
       }
     },
   };

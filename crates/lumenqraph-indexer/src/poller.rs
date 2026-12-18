@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 use log::{error, warn, info, debug};
 use prometheus::{register_gauge, Gauge};
 use tokio::time::sleep;
+use tracing::error as tracing_error;
 
 use crate::config::Config;
 
@@ -73,6 +74,27 @@ impl Poller {
         }
         
         Ok(())
+    }
+
+    /// Fetch a page from Horizon, logging any failure with the cursor/page token
+    /// being fetched so an operator can resume from it. Retry behaviour is
+    /// unchanged: on failure the loop simply continues as before.
+    async fn fetch_horizon_page<F, T, E>(&self, cursor: &str, fetch: F) -> Option<T>
+    where
+        F: FnOnce(&str) -> Result<T, E>,
+        E: std::fmt::Display,
+    {
+        match fetch(cursor) {
+            Ok(page) => Some(page),
+            Err(err) => {
+                tracing_error!(
+                    cursor = %cursor,
+                    error = %err,
+                    "Horizon page fetch failed; continuing polling loop"
+                );
+                None
+            }
+        }
     }
 
     fn on_success(&mut self) {
@@ -212,5 +234,76 @@ mod tests {
         poller.on_success();
         assert!(!poller.is_in_circuit_breaker());
         assert_eq!(poller.get_consecutive_errors(), 0);
+    }
+
+    #[tokio::test]
+    async fn test_horizon_page_fetch_failure_is_logged() {
+        use std::io::Write;
+        use std::sync::Mutex;
+
+        #[derive(Clone, Default)]
+        struct BufferWriter(Arc<Mutex<Vec<u8>>>);
+
+        impl Write for BufferWriter {
+            fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+                self.0.lock().unwrap().extend_from_slice(buf);
+                Ok(buf.len())
+            }
+
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+
+        impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for BufferWriter {
+            type Writer = BufferWriter;
+
+            fn make_writer(&'a self) -> Self::Writer {
+                self.clone()
+            }
+        }
+
+        let buffer = BufferWriter::default();
+        let subscriber = tracing_subscriber::fmt()
+            .with_writer(buffer.clone())
+            .with_ansi(false)
+            .with_max_level(tracing::Level::ERROR)
+            .finish();
+
+        let _guard = tracing::subscriber::set_default(subscriber);
+
+        let config = Config {
+            max_consecutive_errors: 3,
+            circuit_breaker_interval: Duration::from_millis(100),
+            contract_ids: vec!["CTEST123".to_string()],
+            rpc_url: "http://localhost".to_string(),
+            polling_interval: Duration::from_millis(50),
+            max_backoff: Duration::from_secs(1),
+        };
+
+        let poller = Poller::new(config);
+
+        // Failing Horizon stub
+        let result: Option<u32> = poller
+            .fetch_horizon_page("cursor-12345", |_cursor| {
+                Err::<u32, &str>("horizon unavailable")
+            })
+            .await;
+
+        assert!(result.is_none());
+
+        let output = String::from_utf8(buffer.0.lock().unwrap().clone()).unwrap();
+        assert!(
+            output.contains("cursor-12345"),
+            "expected cursor in log output, got: {output}"
+        );
+        assert!(
+            output.contains("horizon unavailable"),
+            "expected error in log output, got: {output}"
+        );
+        assert!(
+            output.contains("Horizon page fetch failed"),
+            "expected failure message in log output, got: {output}"
+        );
     }
 }
