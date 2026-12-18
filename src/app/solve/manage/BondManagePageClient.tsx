@@ -141,6 +141,7 @@ export default function BondManagePageClient() {
   const now = useLiveRelativeTime(1000);
   const busy = !["idle", "success", "error"].includes(manager.status);
   const bond = manager.bond;
+  const loadError = manager.loadError;
   const display = useBondDisplay(bond);
 
   return (
@@ -229,14 +230,12 @@ export default function BondManagePageClient() {
               <AmountForm
                 kind="top-up"
                 bond={bond}
-                cooldownMinutes={display.cooldownMinutes}
                 busy={busy || networkMismatch}
                 onSubmit={manager.topUp}
               />
               <AmountForm
                 kind="withdrawal"
                 bond={bond}
-                cooldownMinutes={display.cooldownMinutes}
                 busy={busy || networkMismatch}
                 onSubmit={manager.requestWithdrawal}
               />
