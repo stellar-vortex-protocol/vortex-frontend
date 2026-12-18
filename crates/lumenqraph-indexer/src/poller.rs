@@ -14,12 +14,16 @@ lazy_static::lazy_static! {
     ).unwrap();
 }
 
+const DEFAULT_PAGE_SIZE: u64 = 100;
+
 pub struct Poller {
     config: Config,
     consecutive_errors: Arc<AtomicU32>,
     last_success: Option<Instant>,
     current_backoff: Duration,
     in_circuit_breaker: bool,
+    cursor: u64,
+    page_size: u64,
 }
 
 impl Poller {
@@ -30,7 +34,18 @@ impl Poller {
             last_success: None,
             current_backoff: Duration::from_secs(1),
             in_circuit_breaker: false,
+            cursor: 0,
+            page_size: DEFAULT_PAGE_SIZE,
         }
+    }
+
+    pub fn with_cursor(mut self, cursor: u64) -> Self {
+        self.cursor = cursor;
+        self
+    }
+
+    pub fn cursor(&self) -> u64 {
+        self.cursor
     }
 
     pub async fn run(&mut self) -> Result<(), PollerError> {
@@ -59,20 +74,74 @@ impl Poller {
         }
     }
 
-    async fn poll_once(&self) -> Result<(), PollerError> {
-        // Simulate polling logic - replace with actual RPC calls
-        // This is where you would implement the actual polling logic
-        // For example:
-        // - Fetch latest ledger from RPC
-        // - Process transactions
-        // - Update database
-        
+    async fn poll_once(&mut self) -> Result<(), PollerError> {
+        let start = self.cursor;
+        let end = self.cursor.saturating_add(self.page_size.saturating_sub(1));
+
+        let result = self.fetch_horizon_range(start, end).await;
+        match result {
+            Ok(events) => {
+                // Distinguish a successful fetch (possibly empty page) from a fetch failure.
+                // Only advance the cursor after a successful fetch.
+                if events.is_empty() {
+                    debug!("No events in ledger range {}-{}", start, end);
+                } else {
+                    info!("Fetched {} events for ledger range {}-{}", events.len(), start, end);
+                }
+                self.cursor = end.saturating_add(1);
+                Ok(())
+            }
+            Err(e @ PollerError::HorizonFetch { .. }) => {
+                // Do NOT advance cursor on fetch failure. Log range and back off.
+                warn!("Horizon fetch failed for ledger range {}-{}: {}", start, end, e);
+                self.apply_backoff();
+                Err(e)
+            }
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Fetches a ledger range from Horizon. Returns an empty vector for an empty page.
+    /// Transport/request failures must return `PollerError::HorizonFetch` so the caller
+    /// can keep the cursor unchanged and retry the same range.
+    async fn fetch_horizon_range(&self, start: u64, end: u64) -> Result<Vec<String>, PollerError> {
         // Placeholder implementation
         if std::env::var("SIMULATE_RPC_FAILURE").is_ok() {
-            return Err(PollerError::RpcFailure("Simulated RPC failure".to_string()));
+            return Err(PollerError::HorizonFetch {
+                range_start: start,
+                range_end: end,
+                reason: "Simulated RPC failure".to_string(),
+            });
         }
-        
-        Ok(())
+        Ok(vec![])
+    }
+
+    /// Public/testable tick: fetches the next range and advances cursor only on success.
+    pub async fn tick_with_fetch<F, Fut>(&mut self, fetch: F) -> Result<Vec<String>, PollerError>
+    where
+        F: FnOnce(u64, u64) -> Fut,
+        Fut: std::future::Future<Output = Result<Vec<String>, PollerError>>,
+    {
+        let start = self.cursor;
+        let end = self.cursor.saturating_add(self.page_size.saturating_sub(1));
+        match fetch(start, end).await {
+            Ok(events) => {
+                // Successful fetch (empty or not): advance cursor.
+                self.cursor = end.saturating_add(1);
+                self.on_success();
+                Ok(events)
+            }
+            Err(e @ PollerError::HorizonFetch { .. }) => {
+                // Fetch failure: do not advance cursor, log range, bounded backoff.
+                warn!("Horizon fetch failed for ledger range {}-{}: {}", start, end, e);
+                self.on_error(&e).await;
+                Err(e)
+            }
+            Err(e) => {
+                self.on_error(&e).await;
+                Err(e)
+            }
+        }
     }
 
     fn on_success(&mut self) {
@@ -129,7 +198,7 @@ impl Poller {
 
     fn apply_backoff(&mut self) {
         self.current_backoff = std::cmp::min(
-            self.current_backoff * 2,
+            self.current_backoff.saturating_mul(2),
             self.config.max_backoff
         );
         
@@ -161,24 +230,33 @@ pub enum PollerError {
     
     #[error("Network error: {0}")]
     NetworkError(String),
+
+    #[error("Horizon fetch failed for ledger range {range_start}-{range_end}: {reason}")]
+    HorizonFetch {
+        range_start: u64,
+        range_end: u64,
+        reason: String,
+    },
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[tokio::test]
-    async fn test_circuit_breaker_activation() {
-        let config = Config {
+    fn test_config() -> Config {
+        Config {
             max_consecutive_errors: 3,
             circuit_breaker_interval: Duration::from_millis(100),
             contract_ids: vec!["CTEST123".to_string()],
             rpc_url: "http://localhost".to_string(),
             polling_interval: Duration::from_millis(50),
             max_backoff: Duration::from_secs(1),
-        };
+        }
+    }
 
-        let mut poller = Poller::new(config);
+    #[tokio::test]
+    async fn test_circuit_breaker_activation() {
+        let mut poller = Poller::new(test_config());
 
         // Simulate 3 consecutive errors
         for _ in 0..3 {
@@ -191,16 +269,14 @@ mod tests {
 
     #[tokio::test]
     async fn test_circuit_breaker_reset() {
-        let config = Config {
+        let mut poller = Poller::new(Config {
             max_consecutive_errors: 2,
             circuit_breaker_interval: Duration::from_millis(100),
             contract_ids: vec!["CTEST123".to_string()],
             rpc_url: "http://localhost".to_string(),
             polling_interval: Duration::from_millis(50),
             max_backoff: Duration::from_secs(1),
-        };
-
-        let mut poller = Poller::new(config);
+        });
 
         // Enter circuit breaker mode
         for _ in 0..2 {
@@ -212,5 +288,31 @@ mod tests {
         poller.on_success();
         assert!(!poller.is_in_circuit_breaker());
         assert_eq!(poller.get_consecutive_errors(), 0);
+    }
+
+    #[tokio::test]
+    async fn test_failing_fetch_leaves_cursor_unchanged() {
+        let mut poller = Poller::new(test_config()).with_cursor(500);
+        let before = poller.cursor();
+
+        let err = poller
+            .tick_with_fetch(|start, end| async move {
+                Err(PollerError::HorizonFetch {
+                    range_start: start,
+                    range_end: end,
+                    reason: "transient outage".to_string(),
+                })
+            })
+            .await
+            .expect_err("fetch failure should error");
+
+        assert_eq!(poller.cursor(), before, "cursor must not advance on fetch failure");
+        match err {
+            PollerError::HorizonFetch { range_start, range_end, .. } => {
+                assert_eq!(range_start, 500);
+                assert_eq!(range_end, 599);
+            }
+            other => panic!("expected HorizonFetch, got {other:?}"),
+        }
     }
 }
