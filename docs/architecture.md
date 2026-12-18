@@ -156,6 +156,15 @@ responses to pending requests by that id, so multiple in-flight requests never
 cross wires. Optimistic (unconfirmed) entries are still excluded before the
 payload is handed to either worker.
 
+## Indexer poller
+
+The indexer poller (`crates/lumenqraph-indexer/src/poller.rs`) fetches Horizon
+pages in a loop. When a page fetch fails, the poller logs a `tracing::error!`
+line that includes the ledger cursor / page token being fetched together with
+the error, then continues the loop as before. Operators can use the logged
+cursor to resume indexing from that point and distinguish a stalled indexer
+from a quiet ledger.
+
 ## Zustand store boundaries
 
 Global client state is split into two small, single-purpose

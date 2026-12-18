@@ -29,21 +29,116 @@ function remember(key: string, entry: CacheEntry) {
 const unavailable = (status: number) =>
   NextResponse.json({ error: "unavailable" }, { status, headers: { "Cache-Control": "no-store" } });
 
+type ResolvedDomain = NonNullable<ReturnType<typeof normalizeDomain>>;
+
+type LookupResult =
+  | { ok: true; data: VerifySolverResponse }
+  | { ok: false; status: number; error: string };
+
+async function resolveDomain(rawDomain: string): Promise<LookupResult> {
+  const domain = normalizeDomain(rawDomain);
+  if (!domain) {
+    return { ok: false, status: 400, error: "invalid-domain" };
+  }
+
+  const cached = cache.get(domain.ascii);
+  if (cached && Date.now() - cached.at < CACHE_TTL_MS) {
+    return cached.ok
+      ? { ok: true, data: cached.data }
+      : { ok: false, status: 502, error: "unavailable" };
+  }
+
+  try {
+    const res = await safeFetch(`https://${domain.ascii}/.well-known/stellar.toml`);
+    const toml = parseStellarToml(res.body);
+    const data: VerifySolverResponse = {
+      domain: domain.ascii,
+      domainUnicode: domain.unicode,
+      accounts: toml.accounts,
+      orgName: toml.orgName,
+      orgUrl: toml.orgUrl,
+    };
+    remember(domain.ascii, { at: Date.now(), ok: true, data });
+    return { ok: true, data };
+  } catch (err) {
+    secureLogger.warn("verify-solver: stellar.toml fetch failed", {
+      domain: domain.ascii,
+      code: (err as { code?: string }).code ?? "unknown",
+    });
+    remember(domain.ascii, { at: Date.now(), ok: false });
+    return { ok: false, status: 502, error: "unavailable" };
+  }
+}
+
+function parseBatchDomains(req: NextRequest): string[] | null {
+  const params = req.nextUrl.searchParams;
+  const repeated = params.getAll("domain");
+  const commaSeparated = params
+    .getAll("domains")
+    .flatMap((value) => value.split(","))
+    .map((value) => value.trim())
+    .filter((value) => value !== "");
+
+  const raw = [...repeated, ...commaSeparated].map((value) => value.trim()).filter((value) => value !== "");
+  if (raw.length === 0) return null;
+
+  const seen = new Set<string>();
+  const unique: string[] = [];
+  for (const value of raw) {
+    const normalized = normalizeDomain(value);
+    const key = normalized ? normalized.ascii : value.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    unique.push(value);
+  }
+  return unique;
+}
+
 /**
  * GET /api/verify-solver?domain=example.com
+ * GET /api/verify-solver?domains=example.com,other.com
+ * GET /api/verify-solver?domain=example.com&domain=other.com
  *
  * Fetches https://<domain>/.well-known/stellar.toml through the SSRF-guarded
  * `safeFetch` and returns a minimal normalised identity. Results (including
  * failures) are cached for 1 h. The response is for DISPLAY ONLY and must
  * never be used for authorization.
+ *
+ * When multiple domains are supplied, a single request is served and the
+ * response is a map keyed by normalised domain, each value carrying the same
+ * per-domain shape (or an `error` field when that domain could not be resolved).
  */
 export async function GET(req: NextRequest) {
-  const rawDomain = req.nextUrl.searchParams.get("domain");
+  const batch = parseBatchDomains(req);
+
+  if (batch && batch.length > 1) {
+    if (!takeToken(clientIp(req))) {
+      return NextResponse.json({ error: "rate-limited" }, { status: 429, headers: { "Retry-After": "6" } });
+    }
+
+    const entries = await Promise.all(
+      batch.map(async (rawDomain) => {
+        const result = await resolveDomain(rawDomain);
+        const normalized = normalizeDomain(rawDomain);
+        const key = normalized ? normalized.ascii : rawDomain;
+        return [key, result] as const;
+      }),
+    );
+
+    const results: Record<string, VerifySolverResponse | { error: string }> = {};
+    for (const [key, result] of entries) {
+      results[key] = result.ok ? result.data : { error: result.error };
+    }
+
+    return NextResponse.json({ results }, { headers: { "Cache-Control": "public, max-age=3600" } });
+  }
+
+  const rawDomain = batch ? batch[0] : req.nextUrl.searchParams.get("domain");
   if (!rawDomain || rawDomain.trim() === "") {
     return NextResponse.json({ error: "missing-domain" }, { status: 400 });
   }
 
-  const domain = normalizeDomain(rawDomain);
+  const domain: ResolvedDomain | null = normalizeDomain(rawDomain);
   if (!domain) {
     return NextResponse.json({ error: "invalid-domain" }, { status: 400 });
   }
@@ -59,24 +154,9 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "rate-limited" }, { status: 429, headers: { "Retry-After": "6" } });
   }
 
-  try {
-    const res = await safeFetch(`https://${domain.ascii}/.well-known/stellar.toml`);
-    const toml = parseStellarToml(res.body);
-    const data: VerifySolverResponse = {
-      domain: domain.ascii,
-      domainUnicode: domain.unicode,
-      accounts: toml.accounts,
-      orgName: toml.orgName,
-      orgUrl: toml.orgUrl,
-    };
-    remember(domain.ascii, { at: Date.now(), ok: true, data });
-    return NextResponse.json(data, { headers: { "Cache-Control": "public, max-age=3600" } });
-  } catch (err) {
-    secureLogger.warn("verify-solver: stellar.toml fetch failed", {
-      domain: domain.ascii,
-      code: (err as { code?: string }).code ?? "unknown",
-    });
-    remember(domain.ascii, { at: Date.now(), ok: false });
-    return unavailable(502);
+  const result = await resolveDomain(rawDomain);
+  if (!result.ok) {
+    return result.status === 502 ? unavailable(502) : NextResponse.json({ error: result.error }, { status: result.status });
   }
+  return NextResponse.json(result.data, { headers: { "Cache-Control": "public, max-age=3600" } });
 }
