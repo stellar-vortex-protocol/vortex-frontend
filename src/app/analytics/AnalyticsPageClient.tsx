@@ -943,9 +943,9 @@ export default function AnalyticsPageClient() {
     [],
   );
 
-  const handleCsvExport = useCallback(() => {
+  const csvBundle = useMemo(() => {
     const today = new Date().toISOString().slice(0, 10);
-    const csv = buildAnalyticsCsvBundle(analytics, {
+    return buildAnalyticsCsvBundle(analytics, {
       title: "Vortex Protocol Analytics",
       range: analytics.datasetSince
         ? `${analytics.datasetSince} – ${today}`
@@ -956,8 +956,12 @@ export default function AnalyticsPageClient() {
         ? `Partial dataset: latest ${analytics.datasetSize} intents only`
         : "Full dataset loaded",
     });
-    downloadCsv(`vortex-analytics-${today}.csv`, csv);
   }, [analytics]);
+
+  const handleCsvExport = useCallback(() => {
+    const today = new Date().toISOString().slice(0, 10);
+    downloadCsv(`vortex-analytics-${today}.csv`, csvBundle);
+  }, [csvBundle]);
 
   const handlePngExport = useCallback(
     async (theme: "light" | "dark") => {

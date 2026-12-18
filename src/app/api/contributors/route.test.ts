@@ -59,11 +59,41 @@ describe("contributors fetcher", () => {
   });
 
   it("route GET returns JSON with cache headers", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response(good)));
-    const { GET } = await import("./route");
+    __resetContributorsCache();
+    const fetchImpl = vi.fn().mockResolvedValue(response(good));
+    vi.stubGlobal("fetch", fetchImpl);
+    const { GET, __resetContributorsRouteCache } = await import("./route");
+    __resetContributorsRouteCache();
     const res = await GET();
     expect(res.headers.get("Cache-Control")).toContain("s-maxage=3600");
     expect((await res.json()).contributors[0].login).toBe("alice");
+    vi.unstubAllGlobals();
+  });
+
+  it("caches the contributors response within TTL and refetches after expiry", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
+    __resetContributorsCache();
+    const fetchImpl = vi.fn().mockResolvedValue(response(good));
+    vi.stubGlobal("fetch", fetchImpl);
+
+    const { GET, __resetContributorsRouteCache } = await import("./route");
+    __resetContributorsRouteCache();
+
+    const res1 = await GET();
+    expect((await res1.json()).source).toBe("live");
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+
+    const res2 = await GET();
+    expect((await res2.json()).source).toBe("live");
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+
+    vi.setSystemTime(new Date("2026-01-01T02:00:01Z"));
+    const res3 = await GET();
+    expect((await res3.json()).source).toBe("live");
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 });

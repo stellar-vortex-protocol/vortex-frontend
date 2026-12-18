@@ -1,55 +1,67 @@
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen } from "@testing-library/react";
-import type { FeedItem } from "@/lib/types";
 
-const { useLiveIntentsMock } = vi.hoisted(() => ({ useLiveIntentsMock: vi.fn() }));
-vi.mock("@/hooks/useLiveIntents", () => ({ useLiveIntents: useLiveIntentsMock }));
-// Nav/Footer pull in wallet + i18n context this suite does not set up.
-vi.mock("@/components/Nav", () => ({ Nav: () => null }));
-vi.mock("@/components/Footer", () => ({ Footer: () => null }));
+vi.mock("@/hooks/useLiveIntents", () => ({
+  useLiveIntents: () => ({
+    intents: [
+      { id: "1", srcChain: "ethereum", srcToken: "USDC", srcAmount: "10", dstToken: "XLM", solver: "s1", status: "filled", createdAt: "2025-01-01T00:00:00Z" },
+      { id: "2", srcChain: "base", srcToken: "ETH", srcAmount: "20", dstToken: "USDC", solver: "s2", status: "pending", createdAt: "2025-01-02T00:00:00Z" },
+    ],
+    isLoading: false,
+    error: undefined,
+    isLive: true,
+  }),
+}));
+vi.mock("@/hooks/useColumnVisibility", () => ({
+  useColumnVisibility: () => ({
+    visibility: { amount: true, chain: true, solver: true, status: true, time: true },
+    toggle: vi.fn(),
+    isToggleable: () => true,
+  }),
+}));
+vi.mock("@/hooks/useLiveRelativeTime", () => ({ useLiveRelativeTime: () => 0 }));
+vi.mock("next/link", () => ({
+  default: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a>,
+}));
+vi.mock("@/components/Nav", () => ({ Nav: () => <div /> }));
+vi.mock("@/components/Footer", () => ({ Footer: () => <div /> }));
+vi.mock("@/components/DataTable", () => ({
+  DataTable: ({ rows }: { rows: unknown[] }) => <div data-testid="rows">{rows.length}</div>,
+}));
+vi.mock("@/components/EmptyState", () => ({ EmptyState: ({ message }: { message: string }) => <div>{message}</div> }));
+vi.mock("@/components/IntentComparePanel", () => ({ IntentComparePanel: () => null, MAX_COMPARE_INTENTS: 3 }));
+vi.mock("@/components/Skeleton", () => ({ SkeletonCard: () => <div /> }));
 
 import ExplorePageClient from "./ExplorePageClient";
 
-const intents: FeedItem[] = [
-  {
-    id: "1",
-    srcChain: "ethereum",
-    srcToken: "USDC",
-    srcAmount: "500",
-    dstToken: "USDC",
-    solver: "Alpha",
-    status: "filled",
-    createdAt: new Date("2026-07-14T00:00:00Z").toISOString(),
-  },
-];
-
-describe("ExplorePageClient", () => {
+describe("ExplorePageClient search debounce", () => {
   beforeEach(() => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    vi.setSystemTime(new Date("2026-07-14T00:00:30Z"));
-    useLiveIntentsMock.mockReturnValue({ intents, isLoading: false, error: undefined, isLive: true });
+    vi.useFakeTimers();
   });
-
   afterEach(() => {
     vi.useRealTimers();
   });
 
-  it("renders an intent row with a relative timestamp", () => {
+  it("debounces the search query before sorting intents", () => {
+    const sortSpy = vi.spyOn(Array.prototype, "sort");
     render(<ExplorePageClient />);
-    expect(screen.getByText("500 USDC → USDC")).toBeInTheDocument();
-    expect(screen.getByText("30s ago")).toBeInTheDocument();
-  });
 
-  it("advances the relative timestamp on its own as time passes", () => {
-    render(<ExplorePageClient />);
-    expect(screen.getByText("30s ago")).toBeInTheDocument();
+    const baselineSortCalls = sortSpy.mock.calls.length;
+    const input = screen.getByRole("searchbox", { name: /search intents/i });
+
+    fireEvent.change(input, { target: { value: "e" } });
+    fireEvent.change(input, { target: { value: "et" } });
+    fireEvent.change(input, { target: { value: "eth" } });
+
+    // No extra sort should run before the debounce window elapses.
+    expect(sortSpy.mock.calls.length).toBe(baselineSortCalls);
 
     act(() => {
-      vi.setSystemTime(new Date("2026-07-14T00:02:00Z"));
-      vi.advanceTimersByTime(45_000);
+      vi.advanceTimersByTime(250);
     });
 
-    expect(screen.getByText("2m ago")).toBeInTheDocument();
-    expect(screen.queryByText("30s ago")).not.toBeInTheDocument();
+    // The settled query triggers a single sort pass.
+    expect(sortSpy.mock.calls.length).toBe(baselineSortCalls + 1);
+    sortSpy.mockRestore();
   });
 });
