@@ -32,7 +32,8 @@ function CopyButton({ text }: { text: string }) {
 export default function ReceiptClient({ id }: { id: string }) {
   const { t } = useTranslation();
   const locale = useLocale();
-  const { intent, isLoading, error } = useIntent(id);
+  // Receipt only needs a small projection, not the full intent record.
+  const { intent, isLoading, error } = useIntent(id, { projection: "receipt" });
 
   const receipt = useMemo(
     () => (intent && intent.status === "filled" ? buildReceipt(intent, locale, NETWORK) : null),
@@ -53,14 +54,7 @@ export default function ReceiptClient({ id }: { id: string }) {
               <Link href={swapAgainHref(intent)} className={buttonClass}>
                 {t("receipt.swapAgain")}
               </Link>
-              <button
-                type="button"
-                className={buttonClass}
-                aria-label={copied ? t("receipt.copied") : t("receipt.copy")}
-                onClick={() => void copy(receiptToText(receipt))}
-              >
-                {copied ? t("receipt.copied") : t("receipt.copy")}
-              </button>
+              <CopyButton text={receiptToText(receipt)} />
               <button
                 type="button"
                 className={buttonClass}
