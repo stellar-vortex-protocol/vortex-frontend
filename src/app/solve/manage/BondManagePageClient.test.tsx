@@ -3,17 +3,31 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import BondManagePageClient from "./BondManagePageClient";
-import { getBondState } from "@/lib/bond/adapter";
+
+const getBond = vi.fn();
+const mockAdapter = {
+  requiresSignature: false,
+  getBond,
+  build: vi.fn(),
+  submit: vi.fn(),
+};
 
 vi.mock("@/lib/bond/adapter", () => ({
-  getBondState: vi.fn(),
+  getBondAdapter: () => mockAdapter,
 }));
 
-const mockedGetBondState = vi.mocked(getBondState);
+vi.mock("@/store/wallet", () => ({
+  useWalletStore: (selector: (s: Record<string, unknown>) => unknown) =>
+    selector({
+      address: "GABC123",
+      connect: vi.fn(),
+      networkMismatch: false,
+    }),
+}));
 
 describe("BondManagePageClient", () => {
   beforeEach(() => {
-    mockedGetBondState.mockReset();
+    getBond.mockReset();
   });
 
   afterEach(() => {
@@ -21,22 +35,29 @@ describe("BondManagePageClient", () => {
   });
 
   it("shows an error panel with a retry action when the adapter read rejects", async () => {
-    mockedGetBondState.mockRejectedValueOnce(new Error("rpc unavailable"));
+    getBond.mockRejectedValueOnce(new Error("rpc unavailable"));
 
     render(<BondManagePageClient />);
 
     expect(await screen.findByRole("alert")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /retry/i })).toBeInTheDocument();
-    expect(screen.queryByRole("form")).not.toBeInTheDocument();
+    // No bond stats / forms should be rendered when the read failed.
+    expect(screen.queryByText("bond.stat.bond")).not.toBeInTheDocument();
   });
 
   it("retries the adapter read and renders the bond state on success", async () => {
-    mockedGetBondState
+    getBond
       .mockRejectedValueOnce(new Error("rpc unavailable"))
       .mockResolvedValueOnce({
-        amount: 0n,
-        token: "0x0000000000000000000000000000000000000000",
-      } as never);
+        status: "active",
+        address: "GABC123",
+        bond: "250",
+        locked: "40",
+        available: "210",
+        minimumBond: "50",
+        cooldownSeconds: 900,
+        pendingWithdrawals: [],
+      });
 
     render(<BondManagePageClient />);
 
@@ -44,8 +65,9 @@ describe("BondManagePageClient", () => {
     await userEvent.click(retry);
 
     await waitFor(() => {
-      expect(mockedGetBondState).toHaveBeenCalledTimes(2);
+      expect(getBond).toHaveBeenCalledTimes(2);
     });
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(await screen.findByText("250 USDC")).toBeInTheDocument();
   });
 });

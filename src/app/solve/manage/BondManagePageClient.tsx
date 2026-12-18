@@ -142,6 +142,7 @@ export default function BondManagePageClient() {
   const busy = !["idle", "success", "error"].includes(manager.status);
   const bond = manager.bond;
   const display = useBondDisplay(bond);
+  const loadError = manager.loadError;
 
   return (
     <div className="min-h-screen">
