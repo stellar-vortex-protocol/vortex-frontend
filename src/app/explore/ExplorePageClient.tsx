@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { Nav } from "@/components/Nav";
 import { Footer } from "@/components/Footer";
 import { DataTable, type DataTableColumn } from "@/components/DataTable";
@@ -16,8 +17,11 @@ import { CHAINS } from "@/lib/marketData";
 import {
   STATUS_OPTIONS,
   readChain,
+  readQuery,
   readSort,
   readStatus,
+  parseSearch,
+  matchesSearch,
   type SortOption,
 } from "@/lib/searchQuery";
 import type { SortSpec } from "@/lib/solverRanking";
@@ -67,7 +71,7 @@ function sortSpecs(sort: SortOption): SortSpec<ColumnId>[] {
   return [{ key: "time", dir: sort === "oldest" ? "asc" : "desc" }];
 }
 
-function sortIntents(items: FeedItem[], sort: SortOption): FeedItem[] {
+export function sortIntents(items: FeedItem[], sort: SortOption): FeedItem[] {
   const copy = [...items];
   if (sort === "largest") return copy.sort((a, b) => Number(b.srcAmount) - Number(a.srcAmount));
   const dir = sort === "oldest" ? 1 : -1;
@@ -80,6 +84,7 @@ function readUrlState() {
     status: readStatus(params.get("status")),
     chain: readChain(params.get("chain")),
     sort: readSort(params.get("sort")),
+    q: readQuery(params.get("q")),
   };
 }
 
@@ -172,6 +177,10 @@ export default function ExplorePageClient() {
   );
 
   const [filters, setFilters] = useState(readUrlState);
+  const [query, setQuery] = useState(() => readUrlState().q);
+  const debouncedQuery = useDebouncedValue(query, 200);
+  // Do not debounce the initial load or the clear action.
+  const effectiveQuery = query === "" ? "" : debouncedQuery;
   const [page, setPage] = useState(1);
   const [showBackToTop, setShowBackToTop] = useState(false);
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
@@ -195,23 +204,26 @@ export default function ExplorePageClient() {
     setFilters(next);
     setPage(1);
     const params = new URLSearchParams(window.location.search);
-    const defaults = { status: "all", chain: "all", sort: "newest" } as const;
-    for (const key of ["status", "chain", "sort"] as const) {
+    const defaults = { status: "all", chain: "all", sort: "newest", q: "" } as const;
+    for (const key of ["status", "chain", "sort", "q"] as const) {
       if (next[key] === defaults[key]) params.delete(key);
-      else params.set(key, next[key]);
+      else params.set(key, String(next[key]));
     }
     const qs = params.toString();
     window.history.replaceState(null, "", qs ? `${window.location.pathname}?${qs}` : window.location.pathname);
   };
 
+  const parsedQuery = useMemo(() => parseSearch(effectiveQuery), [effectiveQuery]);
+
   const filtered = useMemo(() => {
     const matching = intents.filter(
       (i) =>
         (filters.status === "all" || i.status === filters.status) &&
-        (filters.chain === "all" || i.srcChain === filters.chain),
+        (filters.chain === "all" || i.srcChain === filters.chain) &&
+        matchesSearch(i, parsedQuery),
     );
     return sortIntents(matching, filters.sort);
-  }, [intents, filters]);
+  }, [intents, filters, parsedQuery]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
@@ -264,6 +276,18 @@ export default function ExplorePageClient() {
         </div>
 
         <div className="flex flex-wrap items-center gap-3 mb-4">
+          <input
+            type="search"
+            aria-label="Search intents"
+            placeholder="Search intents..."
+            value={query}
+            onChange={(e) => {
+              const next = readQuery(e.target.value);
+              setQuery(next);
+              updateFilters({ q: next });
+            }}
+            className={selectClass}
+          />
           <select
             aria-label="Filter by status"
             value={filters.status}
