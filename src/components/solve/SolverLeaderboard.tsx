@@ -34,6 +34,8 @@ const COLUMN_IDS = ["rank", "name", "fills", "volumeUsd", "successRate", "avgFil
 type ColumnId = (typeof COLUMN_IDS)[number];
 const ALWAYS_VISIBLE: readonly ColumnId[] = ["rank", "name"];
 
+type RankedRow = RankedSolver & { displayRank: number };
+
 function RankDelta({ delta }: { delta: number | null }) {
   const { t } = useTranslation();
   if (delta === null) return <span className="text-[10px] text-vx-muted">{t("solve.leaderboard.rankNew")}</span>;
@@ -120,14 +122,18 @@ export function SolverLeaderboard() {
   const ranked = useMemo(() => rankSolvers(solvers, previousRanks), [solvers, previousRanks]);
   const { chain, status, minBond, verifiedOnly } = filters;
   const sortParam = serializeSorts(sorts);
-  const rows = useMemo(
-    () =>
-      sortRankedSolvers(
-        filterSolvers(ranked, { chain, status, minBond, verifiedOnly }),
-        parseSorts<LeaderboardSortKey>(sortParam, LEADERBOARD_SORT_KEYS),
-      ),
-    [ranked, chain, status, minBond, verifiedOnly, sortParam],
-  );
+  const rows = useMemo(() => {
+    const sorted = sortRankedSolvers(
+      filterSolvers(ranked, { chain, status, minBond, verifiedOnly }),
+      parseSorts<LeaderboardSortKey>(sortParam, LEADERBOARD_SORT_KEYS),
+    );
+    // Precompute display ranks once per sort/filter change (not per row render).
+    const rankByAddress = new Map(sorted.map((solver, index) => [solver.address, index + 1]));
+    return sorted.map((solver) => ({
+      ...solver,
+      displayRank: rankByAddress.get(solver.address) ?? solver.rank,
+    }));
+  }, [ranked, chain, status, minBond, verifiedOnly, sortParam]);
 
   const chains = useMemo(
     () => Array.from(new Set(solvers.flatMap((s) => s.chains))).sort(),
@@ -151,14 +157,14 @@ export function SolverLeaderboard() {
     bondUsd: t("solve.leaderboard.bond"),
   };
 
-  const allColumns: DataTableColumn<RankedSolver, ColumnId>[] = [
+  const allColumns: DataTableColumn<RankedRow, ColumnId>[] = [
     {
       id: "rank",
       header: headers.rank,
       sortable: true,
       cell: (s) => (
         <span className="inline-flex items-center gap-2">
-          <span className="num font-bold text-vx-dim">{String(s.rank).padStart(2, "0")}</span>
+          <span className="num font-bold text-vx-dim">{String(s.displayRank).padStart(2, "0")}</span>
           <RankDelta delta={s.rankDelta} />
         </span>
       ),
@@ -184,7 +190,8 @@ export function SolverLeaderboard() {
 
   const exportCsv = () => {
     const ids = columns.map((c) => c.id);
-    const value = (s: RankedSolver, id: ColumnId): string | number => {
+    const value = (s: RankedRow, id: ColumnId): string | number => {
+      if (id === "rank") return s.displayRank;
       if (id === "name") return sanitizeDisplayText(s.name);
       if (id === "successRate") return s.successRate.toFixed(1);
       return s[id];
