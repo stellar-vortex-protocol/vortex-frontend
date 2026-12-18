@@ -58,6 +58,39 @@ function dayOf(iso: string): string | null {
   return new Date(time).toISOString().slice(0, 10);
 }
 
+/** Result shape for filter parsing/validation. */
+export type FilterParseResult =
+  | { ok: true; filters: AnalyticsFilters }
+  | { ok: false; error: string };
+
+/**
+ * Validate and normalise date range bounds. Rejects unparseable dates and
+ * inverted ranges (`from > to`); a single-day range (`from === to`) is valid.
+ */
+export function parseDateRange(
+  from: string | undefined,
+  to: string | undefined,
+): FilterParseResult {
+  const cleanFrom = clean(from);
+  const cleanTo = clean(to);
+
+  const fromDay = cleanFrom ? dayOf(cleanFrom) : null;
+  const toDay = cleanTo ? dayOf(cleanTo) : null;
+
+  if (cleanFrom && !fromDay) {
+    return { ok: false, error: `Invalid "from" date: ${cleanFrom}` };
+  }
+  if (cleanTo && !toDay) {
+    return { ok: false, error: `Invalid "to" date: ${cleanTo}` };
+  }
+  if (fromDay && toDay && fromDay > toDay) {
+    return { ok: false, error: `"from" date (${fromDay}) must not be after "to" date (${toDay})` };
+  }
+
+  return { ok: true, filters: { from: cleanFrom, to: cleanTo } };
+}
+=======
+
 /**
  * Apply date-range, chain and token filters to the loaded intents.
  * Date bounds are inclusive and compared at day granularity (UTC).

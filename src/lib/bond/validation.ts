@@ -16,14 +16,12 @@ export type BondAmountError = "invalid" | "notFinite" | "zero" | "tooLarge" | "e
 export function validateBondAmount(raw: string): BondValidationResult {
   const trimmed = raw.trim();
 
-export function checkBondAmount(kind: BondOperationKind, input: string, state: BondState): BondAmountCheck {
-  const amount = parseAmount(input);
-  if (amount === null) return { error: "invalid", dropsBelowMinimum: false };
-  // Reject NaN, Infinity and -Infinity before any range comparison.
-  if (!Number.isFinite(Number(amount))) return { error: "invalid", dropsBelowMinimum: false };
-  if (amount === ZERO) return { error: "zero", dropsBelowMinimum: false };
-  if (kind === "top-up") {
-    return { error: amount > (parseAmount(MAX_TOP_UP) ?? ZERO) ? "tooLarge" : null, dropsBelowMinimum: false };
+  if (trimmed.length === 0) {
+    return { ok: false, error: "Amount is required." };
+  }
+
+  if (!AMOUNT_PATTERN.test(trimmed)) {
+    return { ok: false, error: "Amount must be a decimal number with at most 7 decimal places." };
   }
 
   const value = Number(trimmed);
@@ -36,9 +34,17 @@ export function checkBondAmount(kind: BondOperationKind, input: string, state: B
     return { ok: false, error: "Amount must be greater than zero." };
   }
 
-  if (!AMOUNT_PATTERN.test(trimmed)) {
-    return { ok: false, error: "Amount must have at most 7 decimal places." };
-  }
-
   return { ok: true, amount: trimmed };
+}
+
+export function checkBondAmount(kind: BondOperationKind, input: string, state: BondState): BondAmountCheck {
+  const amount = parseAmount(input);
+  if (amount === null) return { error: "invalid", dropsBelowMinimum: false };
+  // Reject NaN, Infinity and -Infinity before any range comparison.
+  if (!Number.isFinite(Number(amount))) return { error: "invalid", dropsBelowMinimum: false };
+  if (amount === ZERO) return { error: "zero", dropsBelowMinimum: false };
+  if (amount < ZERO) return { error: "invalid", dropsBelowMinimum: false };
+  if (kind === "top-up") {
+    return { error: amount > (parseAmount(MAX_TOP_UP) ?? ZERO) ? "tooLarge" : null, dropsBelowMinimum: false };
+  }
 }

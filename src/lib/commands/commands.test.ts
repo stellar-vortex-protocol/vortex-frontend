@@ -40,7 +40,13 @@ describe("rankByQuery", () => {
 
   it("returns no matches for empty or whitespace-only queries", () => {
     expect(rankByQuery(items, "", (i) => i.title, (i) => i.keywords)).toEqual([]);
+    expect(rankByQuery(items, " ", (i) => i.title, (i) => i.keywords)).toEqual([]);
     expect(rankByQuery(items, "  ", (i) => i.title, (i) => i.keywords)).toEqual([]);
+  });
+
+  it("ranks the expected command first for a real query", () => {
+    const ranked = rankByQuery(items, "connect", (i) => i.title, (i) => i.keywords);
+    expect(ranked[0]?.item.title).toBe("Connect wallet");
   });
 
   it("still ranks governance commands for a non-empty query", () => {
