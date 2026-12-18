@@ -3,6 +3,16 @@ import { checkTrustline, type TrustlineLookup } from "@/lib/chain/trustline";
 import type { Token } from "@/lib/types";
 import type { BondOperationKind, BondState } from "./types";
 
+export type BondReadResult =
+  | { ok: true; bond: BondState }
+  | { ok: false; account: string; error: string };
+
+export function isBondReadFailure(
+  result: BondReadResult,
+): result is { ok: false; account: string; error: string } {
+  return result.ok === false;
+}
+
 export type BondStatus = "active" | "inactive" | "invalid";
 
 export type BondStatusReason = "zero-balance" | "invalid-balance" | null;

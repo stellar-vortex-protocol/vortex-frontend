@@ -1,13 +1,40 @@
 import { apiFetch } from "@/lib/api";
+import { secureLogger } from "@/lib/secureLogging";
 import { applyBondOperation } from "./state";
 import { bondFeatureMode, type BondFeatureMode } from "./flag";
 import type { BondAdapter, BondOperationKind, BondState, BuiltBondOperation } from "./types";
+import type { BondReadResult } from "./state";
 
 const enc = encodeURIComponent;
 
+export class BondReadError extends Error {
+  readonly kind = "bond-read-error" as const;
+  readonly account: string;
+
+  constructor(account: string, cause: unknown) {
+    const message = cause instanceof Error ? cause.message : String(cause);
+    super(message);
+    this.name = "BondReadError";
+    this.account = account;
+    this.cause = cause;
+  }
+}
+
+async function readBond(address: string): Promise<BondState> {
+  try {
+    return await apiFetch<BondState>(`/solvers/${enc(address)}/bond`);
+  } catch (err) {
+    secureLogger.error("bond read failed", {
+      account: address,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    throw new BondReadError(address, err);
+  }
+}
+
 export const httpBondAdapter: BondAdapter = {
   requiresSignature: true,
-  getBond: (address) => apiFetch<BondState>(`/solvers/${enc(address)}/bond`),
+  getBond: (address) => readBond(address),
   build: (address, kind, amount) =>
     apiFetch<BuiltBondOperation>(`/solvers/${enc(address)}/bond/${kind === "top-up" ? "top-ups" : "withdrawals"}`, {
       method: "POST",
@@ -64,4 +91,25 @@ export const mockBondAdapter: BondAdapter = {
 
 export function getBondAdapter(mode: BondFeatureMode = bondFeatureMode()): BondAdapter {
   return mode === "mock" ? mockBondAdapter : httpBondAdapter;
+}
+
+/**
+ * Reads bond state and returns a discriminated result so callers can distinguish
+ * a read failure from a genuine empty/inactive bond.
+ */
+export async function getBondState(
+  address: string,
+  adapter: BondAdapter = getBondAdapter(),
+): Promise<BondReadResult> {
+  try {
+    const bond = await adapter.getBond(address);
+    return { ok: true, bond };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    // readBond() already logs for the HTTP adapter; log here too for other adapters.
+    if (!(err instanceof BondReadError)) {
+      secureLogger.error("bond read failed", { account: address, error: message });
+    }
+    return { ok: false, account: address, error: message };
+  }
 }
