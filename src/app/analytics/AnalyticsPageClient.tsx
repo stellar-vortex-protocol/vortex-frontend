@@ -411,6 +411,7 @@ function StatusBreakdown({
  */
 function useAnalyticsWorker(intents: Parameters<typeof computeAnalytics>[0]) {
   const [snapshot, setSnapshot] = useState<AnalyticsResult | null>(null);
+  const [workerError, setWorkerError] = useState<string | null>(null);
   const workerRef = useRef<Worker | null>(null);
   const initializedRef = useRef(false);
 
@@ -427,10 +428,24 @@ function useAnalyticsWorker(intents: Parameters<typeof computeAnalytics>[0]) {
     }
 
     workerRef.current = worker;
-    worker.onmessage = (event: MessageEvent<{ type: string; snapshot?: AnalyticsResult }>) => {
-      if (event.data?.type === "snapshot" && event.data.snapshot) {
+    worker.onmessage = (event: MessageEvent<{ type: string; snapshot?: AnalyticsResult; message?: string }>) => {
+      if (event.data?.type === "result" && event.data.snapshot) {
         setSnapshot(event.data.snapshot);
+      } else if (event.data?.type === "snapshot" && event.data.snapshot) {
+        setSnapshot(event.data.snapshot);
+      } else if (event.data?.type === "error") {
+        const message = event.data.message ?? "Analytics worker failed";
+        console.error("Analytics worker failed", { message });
+        setWorkerError(message);
       }
+    };
+    worker.onerror = (event) => {
+      console.error("Analytics worker failed", { message: event.message, error: event.error });
+      setWorkerError(event.message || "Analytics worker failed");
+    };
+    worker.onmessageerror = () => {
+      console.error("Analytics worker failed", { message: "Worker message deserialization failed" });
+      setWorkerError("Analytics worker message error");
     };
 
     return () => {
@@ -442,7 +457,7 @@ function useAnalyticsWorker(intents: Parameters<typeof computeAnalytics>[0]) {
 
   useEffect(() => {
     const worker = workerRef.current;
-    if (!worker) {
+    if (!worker || workerError) {
       return;
     }
 
@@ -452,9 +467,9 @@ function useAnalyticsWorker(intents: Parameters<typeof computeAnalytics>[0]) {
     } else {
       worker.postMessage({ type: "apply", delta: { type: "replace", intents } });
     }
-  }, [intents]);
+  }, [intents, workerError]);
 
-  return snapshot;
+  return { snapshot, workerError };
 }
 
 // ─── SLA Panel (issue #465) ───────────────────────────────────────────────────
@@ -907,19 +922,7 @@ export default function AnalyticsPageClient() {
   const { intents, isLoading, error } = useLiveIntents();
   const chartRef = useRef<HTMLDivElement>(null);
 
-  const workerSnapshot = useAnalyticsWorker(intents);
-  const fallbackAnalytics = useMemo(
-    () => (workerSnapshot ? null : computeAnalytics(intents)),
-    [workerSnapshot, intents],
-  );
-  const analytics = workerSnapshot ?? fallbackAnalytics!;
-  const deferredAnalytics = useDeferredValue(ana
-export default function AnalyticsPageClient() {
-  const { t } = useTranslation();
-  const { intents, isLoading, error } = useLiveIntents();
-  const chartRef = useRef<HTMLDivElement>(null);
-
-  const workerSnapshot = useAnalyticsWorker(intents);
+  const { snapshot: workerSnapshot, workerError } = useAnalyticsWorker(intents);
   const fallbackAnalytics = useMemo(
     () => (workerSnapshot ? null : computeAnalytics(intents)),
     [workerSnapshot, intents],
@@ -1088,7 +1091,13 @@ export default function AnalyticsPageClient() {
                 <h2 className="mt-2 text-lg font-semibold text-vx-text">{t("analytics.volume.title")}</h2>
               </div>
             </div>
-            <LineChart points={analytics.volumeOverTime} />
+            {workerError ? (
+              <div className="rounded-lg border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-300" role="alert">
+                Analytics worker failed. Please refresh to retry.
+              </div>
+            ) : (
+              <LineChart points={analytics.volumeOverTime} />
+            )}
           </div>
 
           <div className="card p-5">
