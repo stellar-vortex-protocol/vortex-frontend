@@ -132,14 +132,28 @@ export interface GovernanceApi {
 
 // ─── HTTP adapter ─────────────────────────────────────────────────────────────
 
+const PROPOSAL_LIST_FIELDS = [
+  "id",
+  "title",
+  "description",
+  "proposer",
+  "category",
+  "status",
+  "votesFor",
+  "votesAgainst",
+  "createdAt",
+  "deadline",
+].join(",");
+
 export class HttpGovernanceApi implements GovernanceApi {
   async listProposals(filters?: ProposalFilters): Promise<GovernanceProposal[]> {
-    const params =
-      filters?.status && filters.status !== "all"
-        ? `?status=${filters.status}`
-        : "";
+    const params = new URLSearchParams();
+    if (filters?.status && filters.status !== "all") params.set("status", filters.status);
+    // List cards don't render proposal body; request only lightweight fields.
+    params.set("fields", PROPOSAL_LIST_FIELDS);
+    const qs = params.toString();
     const data = await apiFetch<unknown[]>(
-      `/api/governance/proposals${params}`
+      `/api/governance/proposals${qs ? `?${qs}` : ""}`
     );
     if (!Array.isArray(data)) {
       throw new GovernanceValidationError("Expected array from /api/governance/proposals");

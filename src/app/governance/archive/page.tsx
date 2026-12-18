@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { bucketProposalsByMonth, getGovernanceProposals } from '@/lib/governanceStore';
+import { bucketProposalsByMonth, getGovernanceProposalList } from '@/lib/governanceStore';
 import { BarChart } from '@/components/charts';
 import { ProposalStatusChip } from '@/components/ProposalStatusChip';
 import {
@@ -45,7 +45,7 @@ export default async function GovernanceArchivePage({
   const sort = searchParams.sort === 'oldest' ? 'oldest' : 'newest';
   const page = parsePage(searchParams.page);
 
-  const filtered = filterArchiveProposals(getGovernanceProposals(), searchParams);
+  const filtered = filterArchiveProposals(getGovernanceProposalList(), searchParams);
 
   const timeline = bucketProposalsByMonth(filtered);
 

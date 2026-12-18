@@ -228,6 +228,13 @@ export function getGovernanceProposals(query: GovernanceProposalQuery = {}): Gov
   });
 }
 
+/** Lightweight list projection for archive/list cards (no body/parameterChange payload). */
+export function getGovernanceProposalList(query: GovernanceProposalQuery = {}): GovernanceProposal[] {
+  return getGovernanceProposals(query).map(({ parameterChange: _parameterChange, ...proposal }) => ({
+    ...proposal,
+  }));
+}
+
 export function getGovernanceProposalById(id: string): GovernanceProposal | undefined {
   return INITIAL_PROPOSALS.find((p) => p.id.toLowerCase() === id.toLowerCase());
 }
