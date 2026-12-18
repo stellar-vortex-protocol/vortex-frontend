@@ -5,9 +5,24 @@ import type { BondAdapter, BondOperationKind, BondState, BuiltBondOperation } fr
 
 const enc = encodeURIComponent;
 
+export class BondLoadError extends Error {
+  constructor(message: string, cause?: unknown) {
+    super(message);
+    this.name = "BondLoadError";
+    this.cause = cause;
+  }
+}
+
 export const httpBondAdapter: BondAdapter = {
   requiresSignature: true,
-  getBond: (address) => apiFetch<BondState>(`/solvers/${enc(address)}/bond`),
+  getBond: async (address) => {
+    try {
+      return await apiFetch<BondState>(`/solvers/${enc(address)}/bond`);
+    } catch (cause) {
+      // Distinct error result: never fall back to an empty/default bond.
+      throw new BondLoadError(cause instanceof Error ? cause.message : "Failed to load bond state.", cause);
+    }
+  },
   build: (address, kind, amount) =>
     apiFetch<BuiltBondOperation>(`/solvers/${enc(address)}/bond/${kind === "top-up" ? "top-ups" : "withdrawals"}`, {
       method: "POST",
