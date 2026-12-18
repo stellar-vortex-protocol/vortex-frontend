@@ -27,6 +27,15 @@ Check ids are the history keys. Renaming one starts a new series on the status p
 Each check gets one retry (`retries: 1`). A check passes if its final attempt passed, and the
 retry count is recorded. A run passes only if every check passes.
 
+## Health endpoint counters
+
+`GET /api/health` includes a `checks` object so monitoring systems can scrape basic volume/failure data:
+
+- `checks.total`: total health checks served by this process.
+- `checks.failed`: checks that reported an unhealthy status.
+
+The existing `status`, `version`, `commit`, and `uptime` fields keep their current shape.
+
 ## Alerting
 
 - **Incident issue:** one open issue titled `Synthetic staging check failing`, labelled `incident`.
