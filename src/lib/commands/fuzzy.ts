@@ -6,7 +6,7 @@ export type FuzzyMatch = { score: number; indices: number[] };
  */
 export function fuzzyMatch(query: string, text: string): FuzzyMatch | null {
   const q = query.trim().toLowerCase();
-  if (!q) return null;
+  if (q.length === 0) return null;
   const t = text.toLowerCase();
   const indices: number[] = [];
   let score = 0;
