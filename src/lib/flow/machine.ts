@@ -45,6 +45,8 @@ export type FlowSnapshot = {
   status: FlowStatus;
   error: string | null;
   errorKind: FlowErrorKind | null;
+  /** Underlying wallet/provider rejection reason, when available. */
+  walletReason: string | null;
   /** The pending step that was active when the run failed. */
   errorStep: FlowStep | null;
   /** Id of the current/last run (supplied by the caller, strictly increasing). */
@@ -55,8 +57,8 @@ export type FlowEvent =
   | { type: "START"; runId: number; step: FlowStep }
   | { type: "ADVANCE"; runId: number; step: FlowStep }
   | { type: "SUCCEED"; runId: number }
-  | { type: "FAIL"; runId: number; error: string; errorKind: FlowErrorKind }
-  | { type: "REJECT"; runId: number; error?: string }
+  | { type: "FAIL"; runId: number; error: string; errorKind: FlowErrorKind; walletReason?: string | null }
+  | { type: "REJECT"; runId: number; error?: string; walletReason?: string | null }
   | { type: "CANCEL" }
   | { type: "RESET" };
 
@@ -64,6 +66,7 @@ export const INITIAL_FLOW_SNAPSHOT: FlowSnapshot = {
   status: "idle",
   error: null,
   errorKind: null,
+  walletReason: null,
   errorStep: null,
   runId: 0,
 };
@@ -87,6 +90,7 @@ export function flowReducer(state: FlowSnapshot, event: FlowEvent): FlowSnapshot
         status: event.step,
         error: null,
         errorKind: null,
+        walletReason: null,
         errorStep: null,
         runId: event.runId,
       };
@@ -103,6 +107,7 @@ export function flowReducer(state: FlowSnapshot, event: FlowEvent): FlowSnapshot
         status: "error",
         error: event.error,
         errorKind: event.errorKind,
+        walletReason: event.walletReason ?? null,
         errorStep: state.status,
       };
     case "REJECT":
@@ -114,6 +119,7 @@ export function flowReducer(state: FlowSnapshot, event: FlowEvent): FlowSnapshot
         status: "rejected",
         error: event.error ?? null,
         errorKind: "rejected",
+        walletReason: event.walletReason ?? null,
         errorStep: state.status,
       };
     case "CANCEL":

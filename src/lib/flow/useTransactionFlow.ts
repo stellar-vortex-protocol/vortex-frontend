@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { useWalletStore, WALLET_ERROR_FALLBACK } from "@/store/wallet";
 import { isWalletError } from "@/lib/wallet";
-import { classifyFlowError, isAbortError } from "./errors";
+import { classifyFlowError, getWalletErrorReason, isAbortError } from "./errors";
 import {
   flowReducer,
   INITIAL_FLOW_SNAPSHOT,
@@ -38,6 +38,7 @@ export type TransactionFlow<TParams, TResult> = {
   status: FlowStatus;
   error: string | null;
   errorKind: FlowErrorKind | null;
+  walletReason: string | null;
   errorStep: FlowStep | null;
   isPending: boolean;
   /** Params of the in-flight run, or null when nothing is pending. */
@@ -144,7 +145,15 @@ export function useTransactionFlow<TParams, TResult>(
           ? err.message
           : fallbackMessage;
       const kind = classifyError(err);
-      dispatch({ type: "FAIL", runId: run.id, error: message, errorKind: kind });
+      const walletReason = getWalletErrorReason(err);
+      if (walletReason) {
+        console.error("[tx-flow] wallet rejection reason", {
+          kind,
+          walletReason,
+          step: snapshot.status,
+        });
+      }
+      dispatch({ type: "FAIL", runId: run.id, error: message, errorKind: kind, walletReason });
       onError?.(message, kind, err);
       return undefined;
     }
@@ -182,6 +191,7 @@ export function useTransactionFlow<TParams, TResult>(
     status: snapshot.status,
     error: snapshot.error,
     errorKind: snapshot.errorKind,
+    walletReason: snapshot.walletReason,
     errorStep: snapshot.errorStep,
     isPending: isPendingStatus(snapshot.status),
     activeParams,
