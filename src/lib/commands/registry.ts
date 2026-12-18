@@ -56,10 +56,34 @@ export function registerCommand(command: CommandDefinition): () => void {
   return useCommandRegistry.getState().register([command]);
 }
 
+/** Returns true when a command id is currently registered. */
+export function isRegisteredCommand(id: string): boolean {
+  return STATIC_NAV_COMMANDS.some((c) => c.id === id) || id in useCommandRegistry.getState().commands;
+}
+
 /** Registers commands for the lifetime of the calling component. */
 export function useRegisterCommands(commands: CommandDefinition[]): void {
   useEffect(() => useCommandRegistry.getState().register(commands), [commands]);
 }
+
+export type StaticNavCommand = {
+  id: string;
+  title: string;
+  href: string;
+  keywords?: string[];
+};
+
+export function buildStaticNavCommands(): StaticNavCommand[] {
+  return [
+    { id: "nav-swap", title: "Swap", href: "/", keywords: ["home", "trade"] },
+    { id: "nav-explore", title: "Explore intents", href: "/explore", keywords: ["intents", "history"] },
+    { id: "nav-solve", title: "Become a solver", href: "/solve", keywords: ["solver", "liquidity"] },
+    { id: "nav-my-intents", title: "My Intents", href: "/my-intents", keywords: ["mine", "history"] },
+  ];
+}
+
+/** Built once at module load; the static nav palette does not depend on runtime state. */
+export const STATIC_NAV_COMMANDS: StaticNavCommand[] = buildStaticNavCommands();
 
 /**
  * Stable DOM id for a command palette result option, used to wire
