@@ -2,6 +2,13 @@ import { en } from "@/lib/i18n/messages/en";
 import type { MessageKey } from "@/lib/i18n";
 import type { FlowErrorKind } from "./machine";
 
+export type FlowErrorDetail = {
+  kind: FlowErrorKind;
+  message: string;
+  /** Underlying reason returned by the wallet/provider, when available. */
+  walletReason: string | null;
+};
+
 // Duck-typed on `name`/`status` rather than `instanceof` so this module does
 // not import `@/lib/api` (keeps effects injectable and hook tests mockable).
 function hasStatus(err: unknown): err is Error & { status: number } {
@@ -58,6 +65,21 @@ export function classifyFlowError(err: unknown): FlowErrorKind {
     return "network";
   }
   return "generic";
+}
+
+/**
+ * Extracts the underlying wallet/provider rejection reason when present.
+ * This is preserved for logging/diagnostics; the user-facing message stays friendly.
+ */
+export function getWalletErrorReason(err: unknown): string | null {
+  if (typeof err !== "object" || err === null) return null;
+  const e = err as { name?: unknown; reason?: unknown; cause?: unknown; details?: unknown; message?: unknown };
+  const isWallet = e.name === "WalletError" || (err instanceof Error && err.name === "WalletError");
+  const candidate = e.reason ?? e.details ?? e.cause;
+  if (typeof candidate === "string" && candidate.trim()) return candidate;
+  if (candidate instanceof Error && candidate.message) return candidate.message;
+  if (isWallet && typeof e.message === "string" && e.message.trim()) return e.message;
+  return null;
 }
 
 /** i18n keys for one-line actionable guidance; `generic` has none. */

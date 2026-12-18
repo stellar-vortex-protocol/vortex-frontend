@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import {
   canAdvance,
@@ -185,5 +185,36 @@ describe("useTransactionFlow", () => {
     });
     unmount();
     expect(seenSignal?.aborted).toBe(true);
+  });
+
+  it("preserves the wallet rejection reason on signature errors", async () => {
+    const onError = vi.fn();
+    const walletErr = Object.assign(new Error("user-rejected"), {
+      name: "WalletError",
+      kind: "user-rejected",
+      reason: "User denied transaction signature",
+    });
+    const { result } = renderHook(() =>
+      useTransactionFlow<void, void>({
+        run: async (_, { step }) => {
+          await step("awaiting-signature", async () => {
+            throw walletErr;
+          });
+        },
+        onError,
+      }),
+    );
+
+    await act(async () => {
+      await result.current.start();
+    });
+
+    expect(result.current.status).toBe("error");
+    expect(result.current.errorKind).toBe("rejected");
+    // User-facing message stays friendly (not the raw wallet reason).
+    expect(result.current.error).not.toBe("User denied transaction signature");
+    // Raw reason is preserved for diagnostics.
+    expect(result.current.walletReason).toBe("User denied transaction signature");
+    expect(onError).toHaveBeenCalled();
   });
 });

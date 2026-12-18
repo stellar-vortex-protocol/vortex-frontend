@@ -32,10 +32,17 @@ export type BuiltBondOperation = {
   unsignedXdr: string;
 };
 
+export type BondReadError = {
+  kind: "bond-read-error";
+  account: string;
+  message: string;
+  cause?: unknown;
+};
+
 export type BondAdapter = {
   /** False for the local mock, which has no real transaction to sign. */
   requiresSignature: boolean;
-  getBondState: (address: string) => Promise<BondState>;
+  getBond: (address: string) => Promise<BondState>;
   build: (address: string, kind: BondOperationKind, amount: string) => Promise<BuiltBondOperation>;
   submit: (address: string, operationId: string, signedXdr: string) => Promise<BondState>;
 };
