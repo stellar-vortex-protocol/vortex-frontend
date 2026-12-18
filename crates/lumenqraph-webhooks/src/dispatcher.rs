@@ -35,8 +35,8 @@ impl Dispatcher {
         for webhook in due_webhooks {
             if let Err(e) = self.deliver(&webhook).await {
                 error!(
-                    "Failed to deliver webhook {} to endpoint {}: {}",
-                    webhook.id, webhook.url, e
+                    "Webhook delivery failed: endpoint={} webhook_id={} status_or_error={}",
+                    webhook.url, webhook.id, e
                 );
             }
         }

@@ -3,7 +3,6 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::io::{AsyncRead, AsyncWrite};
 use std::sync::Arc;
 use log::{debug, error};
-use tracing::Instrument;
 
 use crate::tools::{ToolRegistry, ToolError};
 
@@ -159,24 +158,13 @@ impl McpServer {
             .map(|obj| obj.keys().cloned().collect())
             .unwrap_or_default();
 
-        // Enter the span before invoking the tool so any error log emitted
-        // during dispatch is attributed to this tool call.
-        let span = tracing::info_span!(
-            "tools/call",
-            tool.name = %name,
-            tool.arg_keys = ?arg_keys,
-        );
-
         let result = self.tool_registry
             .call_tool(name, arguments)
-            .instrument(span)
             .await
             .map_err(|e| {
                 error!(
-                    tool.name = %name,
-                    tool.arg_keys = ?arg_keys,
-                    "Tool call failed: {}",
-                    e
+                    "MCP tool call failed: tool={} arg_keys={:?} error={}",
+                    name, arg_keys, e
                 );
                 RpcError::ToolError(e)
             })?;
