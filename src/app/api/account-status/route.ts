@@ -5,6 +5,10 @@ import { createTokenBucket } from "@/lib/server/rateLimit";
 import { secureLogger } from "@/lib/secureLogging";
 import { isValidStellarPublicKey } from "@/lib/stellarAddress";
 
+function newErrorId(): string {
+  return crypto.randomUUID().replace(/-/g, "").slice(0, 12);
+}
+
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -44,9 +48,25 @@ export async function GET(req: NextRequest) {
       cache: "no-store",
     });
     if (res.status === 404) return NextResponse.json({ funded: false }, { status: 200 });
-    if (!res.ok) return NextResponse.json({ error: "unavailable" }, { status: 502 });
+    if (!res.ok) {
+      const errorId = newErrorId();
+      secureLogger.error("account-status upstream error", {
+        errorId,
+        address,
+        status: res.status,
+        network,
+      });
+      return NextResponse.json({ error: "unavailable", errorId }, { status: 502 });
+    }
     return NextResponse.json({ funded: true }, { status: 200 });
-  } catch {
-    return NextResponse.json({ error: "unavailable" }, { status: 502 });
+  } catch (err) {
+    const errorId = newErrorId();
+    secureLogger.error("account-status request failed", {
+      errorId,
+      address,
+      network,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return NextResponse.json({ error: "unavailable", errorId }, { status: 502 });
   }
 }
