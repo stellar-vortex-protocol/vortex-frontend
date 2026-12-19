@@ -5,6 +5,24 @@ import { createTokenBucket } from "@/lib/server/rateLimit";
 import { secureLogger } from "@/lib/secureLogging";
 import { isValidStellarPublicKey } from "@/lib/stellarAddress";
 
+const KEY_LIKE_PATTERNS: RegExp[] = [
+  /(?:key|secret|token|password|passwd|pwd|auth|signature|sig)\s*[=:]\s*[^\s&,;]+/gi,
+  /\b[A-Za-z0-9+/_-]{32,}={0,2}\b/g,
+  /\b[0-9a-fA-F]{32,}\b/g,
+];
+
+/**
+ * Redact anything that looks like a credential before it reaches the log.
+ * Keeps the message useful for operators while never emitting key material.
+ */
+function redactErrorMessage(message: string): string {
+  let out = message;
+  for (const pattern of KEY_LIKE_PATTERNS) {
+    out = out.replace(pattern, "[redacted]");
+  }
+  return out;
+}
+
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -46,7 +64,12 @@ export async function GET(req: NextRequest) {
     if (res.status === 404) return NextResponse.json({ funded: false }, { status: 200 });
     if (!res.ok) return NextResponse.json({ error: "unavailable" }, { status: 502 });
     return NextResponse.json({ funded: true }, { status: 200 });
-  } catch {
-    return NextResponse.json({ error: "unavailable" }, { status: 502 });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    secureLogger.error("account-status lookup failed", {
+      address,
+      error: redactErrorMessage(message),
+    });
+    return NextResponse.json({ error: "unavailable" }, { status: 500 });
   }
 }
