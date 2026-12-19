@@ -17,8 +17,18 @@ Known error codes:
 | `invalid-address` | 400    | The `address` query parameter is missing or invalid. |
 | `invalid-json`    | 400    | The request body is not valid JSON.                  |
 | `missing-csp-report` | 400 | The CSP report body has no legacy `csp-report` object. |
+| `invalid-domain`  | 400    | The solver verification domain is invalid.           |
+| `missing-domain`  | 400    | The solver verification domain is missing.           |
 | `not-found`       | 404    | The requested resource does not exist upstream.      |
 | `rate-limited`    | 429    | The caller exceeded the per-IP rate limit.           |
+| `blocked-address` | 502    | The upstream domain resolved to a blocked address.   |
+| `http-status`     | 502    | The upstream service returned a non-2xx response.    |
+| `invalid-response`| 502    | The upstream response could not be processed.       |
+| `invalid-url`     | 502    | The upstream URL was rejected.                       |
+| `network`         | 502    | The upstream request failed at the network layer.    |
+| `redirect`        | 502    | The upstream redirect was rejected.                  |
+| `timeout`         | 502    | The upstream request timed out.                      |
+| `too-large`       | 502    | The upstream response exceeded the size limit.        |
 | `unavailable`     | 502    | The upstream service could not be reached.           |
 
 ## Rate limiting
@@ -100,17 +110,18 @@ only inspect the status code now see a non-2xx response whenever the service is 
 
 ## Verify-solver endpoint status codes
 
-`GET /api/verify-solver` (`src/app/api/verify-solver/route.ts`) verifies a solver address. The
-`address` query parameter is required and must be a valid Stellar address (validated with the
-shared helper in `src/lib/chain/`).
+`GET /api/verify-solver` (`src/app/api/verify-solver/route.ts`) fetches and parses a domain's
+`/.well-known/stellar.toml`. The `domain` query parameter is required and must be a safe domain.
 
-| Condition                                   | HTTP status | Body                                              |
-| ------------------------------------------- | ----------- | ------------------------------------------------- |
-| `address` present and valid                 | `200`       | Verification verdict.                             |
-| `address` missing or not a valid Stellar address | `400`  | `{ "error": "<message>" }`                        |
+| Condition                                   | HTTP status | Body                                      |
+| ------------------------------------------- | ----------- | ----------------------------------------- |
+| Domain resolves to a valid TOML response    | `200`       | Normalized domain and account information |
+| `domain` missing or invalid                 | `400`       | `{ "error": "missing-domain" }` or `{ "error": "invalid-domain" }` |
+| Per-IP limit exceeded                       | `429`       | `{ "error": "rate-limited" }`              |
+| Upstream request or response processing fails | `502`    | `{ "error": "<failure-kind>" }`            |
 
-A missing or malformed `address` is rejected with `400` and an error body instead of returning a
-`200` with an empty verdict.
+A successful response with an empty `accounts` array remains a valid result; transport and
+upstream failures return a safe failure code without exposing error details or URLs.
 
 ## Account-status endpoint response shape
 

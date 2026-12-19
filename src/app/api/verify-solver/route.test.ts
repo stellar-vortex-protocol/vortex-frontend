@@ -88,12 +88,34 @@ describe("GET /api/verify-solver", () => {
     expect(safeFetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("returns 502 when the fetch fails and caches the failure", async () => {
+  it("returns 200 with an empty account list when the domain has no registered accounts", async () => {
+    safeFetchMock.mockResolvedValue({ status: 200, body: 'ACCOUNTS = []', finalUrl: "" });
+    const GET = await load();
+    const res = await GET(req("empty.example"));
+
+    expect(res.status).toBe(200);
+    expect((await res.json()).accounts).toEqual([]);
+  });
+
+  it("returns the safe failure kind and logs the domain and cause", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
     state.fail = true;
     const GET = await load();
-    expect((await GET(req("acme.example"))).status).toBe(502);
-    expect((await GET(req("acme.example"))).status).toBe(502);
+    const res = await GET(req("acme.example"));
+
+    expect(res.status).toBe(502);
+    expect(await res.json()).toEqual({ error: "blocked-address" });
+    expect(error).toHaveBeenCalledWith("verify-solver: stellar.toml fetch failed", {
+      domain: "acme.example",
+      code: "blocked-address",
+      message: "blocked",
+    });
+
+    const cached = await GET(req("acme.example"));
+    expect(cached.status).toBe(502);
+    expect(await cached.json()).toEqual({ error: "blocked-address" });
     expect(safeFetchMock).toHaveBeenCalledTimes(1);
+    error.mockRestore();
   });
 
   it("rate-limits uncached lookups per client IP", async () => {

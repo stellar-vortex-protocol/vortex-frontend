@@ -4,7 +4,6 @@ import { createTokenBucket } from "@/lib/server/rateLimit";
 import { clientIp } from "@/lib/server/clientIp";
 import { normalizeDomain } from "@/lib/server/domain";
 import { parseStellarToml } from "@/lib/stellarToml";
-import { secureLogger } from "@/lib/secureLogging";
 import type { VerifySolverResponse } from "@/lib/solverIdentity";
 
 export const runtime = "nodejs";
@@ -13,7 +12,20 @@ export const dynamic = "force-dynamic";
 const CACHE_TTL_MS = 60 * 60 * 1000;
 const MAX_CACHE_ENTRIES = 1_000;
 
-type CacheEntry = { at: number; ok: true; data: VerifySolverResponse } | { at: number; ok: false };
+const SAFE_FETCH_FAILURE_CODES = [
+  "invalid-url",
+  "blocked-address",
+  "redirect",
+  "too-large",
+  "timeout",
+  "http-status",
+  "network",
+] as const;
+
+type VerifySolverFailureCode = (typeof SAFE_FETCH_FAILURE_CODES)[number] | "invalid-response";
+type CacheEntry =
+  | { at: number; ok: true; data: VerifySolverResponse }
+  | { at: number; ok: false; error: VerifySolverFailureCode };
 const cache = new Map<string, CacheEntry>();
 // 10 requests burst, refilling at 1 request / 6 s per client IP.
 const takeToken = createTokenBucket(10, 1 / 6);
@@ -26,8 +38,14 @@ function remember(key: string, entry: CacheEntry) {
   cache.set(key, entry);
 }
 
-const unavailable = (status: number) =>
-  NextResponse.json({ error: "unavailable" }, { status, headers: { "Cache-Control": "no-store" } });
+const unavailable = (error: VerifySolverFailureCode) =>
+  NextResponse.json({ error }, { status: 502, headers: { "Cache-Control": "no-store" } });
+
+function failureCode(error: unknown): VerifySolverFailureCode {
+  const code =
+    typeof error === "object" && error !== null && "code" in error ? error.code : undefined;
+  return SAFE_FETCH_FAILURE_CODES.find((candidate) => candidate === code) ?? "invalid-response";
+}
 
 /**
  * GET /api/verify-solver?domain=example.com
@@ -52,7 +70,7 @@ export async function GET(req: NextRequest) {
   if (cached && Date.now() - cached.at < CACHE_TTL_MS) {
     return cached.ok
       ? NextResponse.json(cached.data, { headers: { "Cache-Control": "public, max-age=3600" } })
-      : unavailable(502);
+      : unavailable(cached.error);
   }
 
   if (!takeToken(clientIp(req))) {
@@ -72,11 +90,14 @@ export async function GET(req: NextRequest) {
     remember(domain.ascii, { at: Date.now(), ok: true, data });
     return NextResponse.json(data, { headers: { "Cache-Control": "public, max-age=3600" } });
   } catch (err) {
-    secureLogger.warn("verify-solver: stellar.toml fetch failed", {
+    const code = failureCode(err);
+    const message = err instanceof Error ? err.message.slice(0, 200) : "Unknown verification failure";
+    console.error("verify-solver: stellar.toml fetch failed", {
       domain: domain.ascii,
-      code: (err as { code?: string }).code ?? "unknown",
+      code,
+      message,
     });
-    remember(domain.ascii, { at: Date.now(), ok: false });
-    return unavailable(502);
+    remember(domain.ascii, { at: Date.now(), ok: false, error: code });
+    return unavailable(code);
   }
 }
