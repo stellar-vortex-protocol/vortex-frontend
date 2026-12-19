@@ -69,7 +69,16 @@ function readManifest(root, environment) {
 export function checkEnv({ root = ROOT, env = process.env } = {}) {
   const name = "Environment (.env.local)";
   const file = join(root, ".env.local");
-  const fromFile = existsSync(file) ? parseDotenvValues(readFileSync(file, "utf8")) : {};
+  // A fresh clone has no .env.local at all; fail loudly before the per-variable
+  // checks so `npm run dev` does not fail later with a confusing error.
+  if (!existsSync(file)) {
+    return {
+      name: `${name}: file missing`,
+      status: "fail",
+      fix: "Run: cp .env.example .env.local (the devcontainer does this for you).",
+    };
+  }
+  const fromFile = parseDotenvValues(readFileSync(file, "utf8"));
   const production = env.NODE_ENV === "production";
   // .env.local wins over the ambient shell, matching Next.js load order.
   const merged = { ...env, ...fromFile };
@@ -78,9 +87,6 @@ export function checkEnv({ root = ROOT, env = process.env } = {}) {
   // app needs instead of passing while `npm run dev` fails on first boot.
   const manifest = readManifest(root, production ? "production" : "development");
   const manifestErrors = manifest ? checkEnvironment(manifest, merged) : [];
-  if (!existsSync(file) && errors.length === 0 && manifestErrors.length === 0) {
-    return { name, status: "warn", fix: "Run: cp .env.example .env.local (the devcontainer does this for you)." };
-  }
   if (errors.length > 0 || manifestErrors.length > 0) {
     const problems = [...errors, ...manifestErrors];
     return { name: `${name}: ${problems.length} invalid`, status: "fail", fix: `Fix these in .env.local:\n    - ${problems.join("\n    - ")}` };
@@ -199,8 +205,9 @@ async function main() {
   const warnings = results.filter((r) => r.status === "warn").length;
   const envResult = results.find((r) => r.name.startsWith("Environment (.env.local)"));
   const envBlocking = envResult?.status === "fail";
+  const envMissing = envResult?.name.includes("file missing");
   process.stdout.write(
-    `\n${blocking} blocking, ${warnings} warning(s)${envBlocking ? " — .env.local is missing or has invalid required keys" : ""}\n`,
+    `\n${blocking} blocking, ${warnings} warning(s)${envBlocking ? (envMissing ? " — .env.local is missing (cp .env.example .env.local)" : " — .env.local has invalid required keys") : ""}\n`,
   );
   process.exitCode = blocking > 0 ? 1 : 0;
 }

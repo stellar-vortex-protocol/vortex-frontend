@@ -4,17 +4,67 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { envManifest } from './env-manifest.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = resolve(__dirname, '..');
 const envDir = resolve(root, 'config/environments');
 const environments = ['development', 'preview', 'production'];
 
+// Env files are loaded in order of precedence; the first file that defines a
+// variable wins, and the process environment always takes precedence.
+const envFiles = ['.env.local', '.env'];
+
 let failed = false;
 
 function fail(message) {
   failed = true;
   console.error(`✖ ${message}`);
+}
+
+function parseEnvFile(file) {
+  const values = {};
+  const content = readFileSync(file, 'utf8');
+  for (const rawLine of content.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) continue;
+    const eq = line.indexOf('=');
+    if (eq === -1) continue;
+    const key = line.slice(0, eq).trim().replace(/^export\s+/, '');
+    let value = line.slice(eq + 1).trim();
+    if (
+      (value.startsWith('"') && value.endsWith('"')) ||
+      (value.startsWith("'") && value.endsWith("'"))
+    ) {
+      value = value.slice(1, -1);
+    }
+    values[key] = value;
+  }
+  return values;
+}
+
+// Track where each variable's value came from so failures can name the source.
+const valueSources = new Map();
+
+for (const envFile of envFiles) {
+  const file = resolve(root, envFile);
+  if (!existsSync(file)) continue;
+  let values;
+  try {
+    values = parseEnvFile(file);
+  } catch (error) {
+    fail(`Could not read ${envFile}: ${error.message}`);
+    continue;
+  }
+  for (const [key, value] of Object.entries(values)) {
+    if (valueSources.has(key)) continue;
+    valueSources.set(key, { value, source: envFile });
+  }
+}
+
+for (const [key, value] of Object.entries(process.env)) {
+  if (value === undefined) continue;
+  valueSources.set(key, { value, source: 'the process environment' });
 }
 
 function loadEnvConfig(name) {
@@ -65,8 +115,25 @@ for (const key of [...allKeys].sort()) {
 // 3. Validate that required runtime env vars are set (existing behavior).
 const requiredVars = allKeys.size > 0 ? [...allKeys] : [];
 for (const name of requiredVars) {
-  if (!process.env[name]) {
+  const entry = valueSources.get(name);
+  if (!entry || !entry.value) {
     console.warn(`⚠ Environment variable ${name} is not set`);
+    continue;
+  }
+  const expected = envManifest?.[name];
+  if (!expected) continue;
+  const isValid =
+    typeof expected === 'function'
+      ? expected(entry.value)
+      : expected instanceof RegExp
+        ? expected.test(entry.value)
+        : true;
+  if (!isValid) {
+    fail(
+      `Invalid value for ${name} (read from ${entry.source}): expected ${
+        expected instanceof RegExp ? expected.toString() : 'a valid value'
+      }`,
+    );
   }
 }
 

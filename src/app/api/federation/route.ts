@@ -15,8 +15,11 @@ const HORIZON_BY_NETWORK: Record<string, string> = {
 // 30 burst, 1 request / 2 s per IP: one cheap upstream call, UI polls while resolving.
 const takeToken = createTokenBucket(30, 1 / 2);
 
+// Stellar federation address: `name*domain`, e.g. `alice*example.com`.
+const FEDERATION_ADDRESS_RE = /^[^@\s*]+\*[^@\s*]+\.[^@\s*]+$/;
+
 /**
- * GET /api/federation?address=G...
+ * GET /api/federation?q=name*domain
  *
  * Same-origin proxy to the (fixed, trusted) Horizon instance for the
  * configured network, so the browser CSP `connect-src` stays unchanged.
@@ -27,10 +30,14 @@ export async function GET(req: NextRequest) {
   if (!takeToken(clientIp(req))) {
     return NextResponse.json({ error: "rate-limited" }, { status: 429, headers: { "Retry-After": "2" } });
   }
-  const address = req.nextUrl.searchParams.get("address") ?? "";
-  if (!address) {
-    return NextResponse.json({ error: "invalid-address" }, { status: 400 });
+  const q = (req.nextUrl.searchParams.get("q") ?? "").trim();
+  if (!q) {
+    return NextResponse.json({ error: "missing-q" }, { status: 400 });
   }
+  if (!FEDERATION_ADDRESS_RE.test(q)) {
+    return NextResponse.json({ error: "invalid-q" }, { status: 400 });
+  }
+  const address = q;
   const network = (process.env["NEXT_PUBLIC_NETWORK"] ?? "testnet").toLowerCase();
   const horizon = HORIZON_BY_NETWORK[network] ?? "https://horizon-testnet.stellar.org";
 
