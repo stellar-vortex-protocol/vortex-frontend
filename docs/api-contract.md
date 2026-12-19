@@ -15,6 +15,8 @@ Known error codes:
 | Code              | Status | Meaning                                              |
 | ----------------- | ------ | ---------------------------------------------------- |
 | `invalid-address` | 400    | The `address` query parameter is missing or invalid. |
+| `invalid-json`    | 400    | The request body is not valid JSON.                  |
+| `missing-csp-report` | 400 | The CSP report body has no legacy `csp-report` object. |
 | `not-found`       | 404    | The requested resource does not exist upstream.      |
 | `rate-limited`    | 429    | The caller exceeded the per-IP rate limit.           |
 | `unavailable`     | 502    | The upstream service could not be reached.           |
@@ -24,6 +26,20 @@ Known error codes:
 Routes that proxy an upstream service use a per-IP token bucket. When the
 bucket is empty the route responds with `429` and a `Retry-After` header
 (seconds) indicating when the caller may retry.
+
+## `GET /api/contributors`
+
+- `200` → `{ "contributors": [...], "source": "live" }`, including an empty
+  contributor array when GitHub successfully returns no contributors.
+- `502` → `{ "error": "unavailable" }` when GitHub returns a non-2xx response
+  or the request/response cannot be processed.
+
+## `POST /api/csp-report`
+
+- `204` → the report was accepted (no response body).
+- `400` → `{ "error": "invalid-json" }` for malformed JSON or
+  `{ "error": "missing-csp-report" }` when the legacy `csp-report` object is
+  missing. The Reporting API array format remains accepted.
 
 ## `GET /api/account-status`
 

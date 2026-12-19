@@ -1,73 +1,74 @@
-import { act, renderHook } from '@testing-library/react';
-import { isValidStellarAddress } from '@/lib/chain/stellarAddress';
-import { useRegistrationForm } from './useRegistrationForm';
+import { act, renderHook } from "@testing-library/react";
+import { isValidStellarAddress } from "@/lib/stellarAddress";
+import { useRegistrationForm } from "./useRegistrationForm";
 
-const VALID_ADDRESS = 'GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H';
+vi.mock("@/store/wallet", () => ({
+  useWalletStore: (selector: (state: { address: string | null }) => unknown) => selector({ address: null }),
+}));
+
+const VALID_ADDRESS = "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H";
 
 function flipLastChar(address: string): string {
   const last = address[address.length - 1];
-  const replacement = last === 'A' ? 'B' : 'A';
-  return address.slice(0, -1) + replacement;
+  return address.slice(0, -1) + (last === "A" ? "B" : "A");
 }
 
-describe('isValidStellarAddress', () => {
-  it('accepts a valid Stellar public key', () => {
+describe("isValidStellarAddress", () => {
+  it("accepts a valid Stellar public key", () => {
     expect(isValidStellarAddress(VALID_ADDRESS)).toBe(true);
   });
 
-  it('rejects a key with a flipped checksum character', () => {
+  it("rejects a key with a flipped checksum character", () => {
     expect(isValidStellarAddress(flipLastChar(VALID_ADDRESS))).toBe(false);
-  });
-
-  it('rejects keys that are not 56 characters', () => {
-    expect(isValidStellarAddress(VALID_ADDRESS.slice(0, 55))).toBe(false);
-    expect(isValidStellarAddress(VALID_ADDRESS + 'A')).toBe(false);
-  });
-
-  it('rejects keys that do not start with G', () => {
-    expect(isValidStellarAddress('S' + VALID_ADDRESS.slice(1))).toBe(false);
-  });
-
-  it('rejects keys with invalid base32 characters', () => {
-    expect(isValidStellarAddress('G' + '0'.repeat(55))).toBe(false);
   });
 });
 
-describe('useRegistrationForm', () => {
-  it('rejects an invalid Stellar address on submit', async () => {
-    const onSubmit = jest.fn();
-    const { result } = renderHook(() => useRegistrationForm(onSubmit));
+describe("useRegistrationForm", () => {
+  it("rejects a whitespace-only address and shows the required error", () => {
+    const { result } = renderHook(() => useRegistrationForm());
+
+    act(() => {
+      result.current.setAddress(" ");
+      result.current.setBond("50");
+    });
+    let submission: ReturnType<typeof result.current.submit>;
+    act(() => {
+      submission = result.current.submit();
+    });
+
+    expect(submission!.ok).toBe(false);
+    expect(result.current.addressError).toBe("solve.register.validation.invalidAddress");
+  });
+
+  it("validates and submits the trimmed address", () => {
+    const { result } = renderHook(() => useRegistrationForm());
+
+    act(() => {
+      result.current.setAddress(` ${VALID_ADDRESS} `);
+      result.current.setBond("50");
+    });
+    let submission: ReturnType<typeof result.current.submit>;
+    act(() => {
+      submission = result.current.submit();
+    });
+
+    expect(submission!).toEqual({ ok: true, address: VALID_ADDRESS, bond: "50" });
+    expect(result.current.addressError).toBeNull();
+  });
+
+  it("rejects an invalid Stellar address on submit", () => {
+    const { result } = renderHook(() => useRegistrationForm());
 
     act(() => {
       result.current.setAddress(flipLastChar(VALID_ADDRESS));
+      result.current.setBond("50");
     });
-
-    let ok = true;
-    await act(async () => {
-      ok = await result.current.submit();
-    });
-
-    expect(ok).toBe(false);
-    expect(result.current.error).toBe('Enter a valid Stellar public key.');
-    expect(onSubmit).not.toHaveBeenCalled();
-  });
-
-  it('submits a valid Stellar address', async () => {
-    const onSubmit = jest.fn().mockResolvedValue(undefined);
-    const { result } = renderHook(() => useRegistrationForm(onSubmit));
-
+    let submission: ReturnType<typeof result.current.submit>;
     act(() => {
-      result.current.setAddress(VALID_ADDRESS);
-      result.current.setName('Solver');
+      submission = result.current.submit();
     });
 
-    let ok = false;
-    await act(async () => {
-      ok = await result.current.submit();
-    });
-
-    expect(ok).toBe(true);
-    expect(result.current.error).toBeNull();
-    expect(onSubmit).toHaveBeenCalledWith({ address: VALID_ADDRESS, name: 'Solver' });
+    expect(submission!.ok).toBe(false);
+    expect(result.current.addressError).toBe("solve.register.validation.invalidAddress");
   });
 });

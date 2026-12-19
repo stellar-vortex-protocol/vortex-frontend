@@ -66,4 +66,30 @@ describe("contributors fetcher", () => {
     expect((await res.json()).contributors[0].login).toBe("alice");
     vi.unstubAllGlobals();
   });
+
+  it("returns an empty list when GitHub successfully returns no contributors", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response([])));
+    const { GET } = await import("./route");
+    const res = await GET();
+
+    expect(res.status).toBe(200);
+    expect((await res.json()).contributors).toEqual([]);
+    vi.unstubAllGlobals();
+  });
+
+  it("returns 502 and logs the upstream status when GitHub rejects the request", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response({ message: "rate limit" }, 403)));
+    const { GET } = await import("./route");
+    const res = await GET();
+
+    expect(res.status).toBe(502);
+    expect(await res.json()).toEqual({ error: "unavailable" });
+    expect(error).toHaveBeenCalledWith("GitHub contributors request failed", {
+      status: 403,
+      message: "rate limit",
+    });
+    error.mockRestore();
+    vi.unstubAllGlobals();
+  });
 });
