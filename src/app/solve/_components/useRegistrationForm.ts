@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer } from "react";
 import { useLocalStorageDraft } from "@/hooks/useLocalStorageDraft";
-import { isValidStellarAddress } from "@/lib/chain/stellarAddress";
+import { isValidStellarAddress } from "@/lib/stellarAddress";
 import { useTranslation } from "@/lib/i18n/I18nProvider";
 import { useWalletStore } from "@/store/wallet";
 
@@ -70,9 +70,10 @@ export function useRegistrationForm() {
   );
 
   const { address, bond, submitted } = state;
+  const trimmedAddress = address.trim();
   // Full StrKey validation (length, G prefix and checksum) so a corrupted key is rejected.
   const addressError =
-    (address && !isValidStellarAddress(address)) || (!address && submitted)
+    (trimmedAddress && !isValidStellarAddress(trimmedAddress)) || (!trimmedAddress && submitted)
       ? t("solve.register.validation.invalidAddress")
       : null;
   const bondNum = Number(bond);
@@ -86,7 +87,8 @@ export function useRegistrationForm() {
   const submit = useCallback((): RegistrationSubmitResult => {
     // Mark submitted so field-level errors surface in the UI, then report the outcome.
     dispatch({ type: "submit" });
-    const validAddress = Boolean(address) && isValidStellarPublicKey(address);
+    const normalizedAddress = address.trim();
+    const validAddress = Boolean(normalizedAddress) && isValidStellarAddress(normalizedAddress);
     const validBond = Boolean(bond) && Number.isFinite(bondNum) && bondNum >= MIN_BOND_USDC;
     if (!validAddress || !validBond) {
       return {
@@ -97,7 +99,7 @@ export function useRegistrationForm() {
           : t("solve.register.validation.minimumBond", { minBond: MIN_BOND_USDC }),
       };
     }
-    return { ok: true, address, bond };
+    return { ok: true, address: normalizedAddress, bond };
   }, [address, bond, bondNum, t]);
 
   return {
