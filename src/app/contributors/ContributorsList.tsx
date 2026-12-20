@@ -42,7 +42,7 @@ export function ContributorsList({ contributors, source }: { contributors: Contr
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
         {filtered.map((contributor) => (
           <a key={contributor.login} href={contributor.profileUrl} target="_blank" rel="noopener noreferrer" className="card flex flex-col items-center gap-3 p-5 text-center">
-            <img src={contributor.avatarUrl} alt="" width={80} height={80} className="h-20 w-20 rounded-full" />
+            <img src={contributor.avatarUrl} alt="" width={80} height={80} loading="lazy" decoding="async" className="h-20 w-20 rounded-full" />
             <span className="text-sm font-semibold text-vx-text">{contributor.login}</span>
             <span className="text-xs text-vx-muted">{contributor.contributions} contributions</span>
           </a>

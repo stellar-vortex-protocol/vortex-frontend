@@ -41,6 +41,7 @@ function ContributorAvatar({ contributor }: { contributor: Contributor }) {
       width={80}
       height={80}
       loading="lazy"
+      decoding="async"
       onError={() => setBroken(true)}
       className="h-20 w-20 rounded-full"
     />
