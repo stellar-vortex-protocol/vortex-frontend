@@ -361,3 +361,6 @@ public issue for security-sensitive details.
 
 <!-- handsoff-issue-895 -->
 - #895: Toast notifications never reach the screen reader
+
+<!-- handsoff-issue-964 -->
+- #964: Proposal detail page fetches the full proposal list to find one proposal
