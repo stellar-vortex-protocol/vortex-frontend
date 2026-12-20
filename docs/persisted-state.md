@@ -39,4 +39,34 @@ localStorage.setItem("selectedWallet", walletId);
 window.sessionStorage.getItem("selectedWallet");
 ```
 
-If you need a new persisted value, add its key to `STORAGE_KEYS` in [`src/lib/storage.ts`](../src/lib/storage.ts) first, then use the facade. See that module for the exact API surface and existing keys.
+## Adding a new key
+
+When you need to persist a new value, follow these steps:
+
+1. **Register the key** in `STORAGE_KEYS` in [`src/lib/storage.ts`](../src/lib/storage.ts):
+
+   ```ts
+   export const STORAGE_KEYS = {
+     // ...existing keys
+     myNewKey: "myNewKey",
+   } as const;
+   ```
+
+2. **Use the `storage` facade** instead of touching `localStorage` / `sessionStorage` directly:
+
+   ```ts
+   import { STORAGE_KEYS, storage } from "@/lib/storage";
+
+   storage.set(STORAGE_KEYS.myNewKey, value);
+   const value = storage.get<MyType>(STORAGE_KEYS.myNewKey);
+   ```
+
+3. **Run the lint check** to confirm no direct storage access slipped in. The `no-restricted-globals` / `no-restricted-properties` rules in [`.eslintrc.json`](../.eslintrc.json) are what fail when `localStorage` or `sessionStorage` is used directly:
+
+   ```
+   npm run lint
+   ```
+
+   If lint fails with a restricted-global/property error, it means a key was accessed without going through `STORAGE_KEYS` and the `storage` facade.
+
+For the data-handling and privacy rules that apply to any persisted value, see [`docs/privacy-and-local-data.md`](./privacy-and-local-data.md).
