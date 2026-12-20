@@ -1,9 +1,10 @@
 # Wallet Hydration Flow
 
-How a previously-connected wallet session is silently restored on page load —
-and, importantly, when it deliberately isn't. The nuance here isn't visible from
-the UI: a returning user just sees the wallet already connected, or sees the
-"Connect" button with no explanation for why they were logged out.
+How a previously-connected wallet session is restored on page load — and,
+importantly, when it deliberately isn't. The nuance here isn't visible from the
+UI: a returning user who has opted in just sees the wallet already connected,
+while everyone else sees the "Connect" button with no explanation for why they
+were logged out.
 
 Relevant files: [`src/store/wallet.ts`](../src/store/wallet.ts) (`hydrate`) and
 [`src/components/WalletHydrator.tsx`](../src/components/WalletHydrator.tsx).
@@ -23,9 +24,12 @@ For the adapter surface used below (`isConnected`, `isAllowed`, `getPublicKey`,
    `hydrate()` runs, the store has already been rehydrated from `localStorage`
    with whatever was last persisted, provided it passed validation.
 3. `hydrate()` (in [`src/store/wallet.ts`](../src/store/wallet.ts)) then decides
-   whether that persisted state is still trustworthy:
+   whether that persisted state should be restored:
 
    - Returns immediately if the rehydrated state isn't connected.
+   - Returns immediately if the persisted opt-in flag is absent or `false` —
+     hydration is gated on the user having explicitly opted in to automatic
+     reconnect. No Freighter calls are made in this case.
    - Otherwise asks the wallet (via `walletAdapter`, see
      [`src/lib/wallet`](../src/lib/wallet/index.ts)) whether it is reachable
      and still allows this site, then re-reads the account and network from the
@@ -38,6 +42,8 @@ Freighter adapter); the store never imports `@stellar/freighter-api` directly.
 
 Only when **all** of the following hold:
 
+- The user has explicitly opted in to automatic reconnect (the persisted
+  opt-in flag is `true`).
 - `localStorage` says the app was last in a connected state (`isConnected: true`
   from the persisted snapshot).
 - The Freighter extension is installed and reachable (`walletAdapter.isConnected()`).
@@ -45,13 +51,16 @@ Only when **all** of the following hold:
   (`walletAdapter.isAllowed()`) — i.e. the user hasn't revoked the site's access
   in the extension since the last visit.
 
-If all three hold, it re-fetches the current `address` and `network` directly
+If all of these hold, it re-fetches the current `address` and `network` directly
 from Freighter (not from `localStorage`) and confirms `isConnected: true`. This
 means the restored session always reflects the extension's current account/network,
 even if the user switched accounts in Freighter since the last visit.
 
 ## When it deliberately doesn't
 
+- **The opt-in flag is absent or `false`** — `hydrate()` returns immediately and
+  no Freighter calls are made. This is the default for users who never opted in,
+  and for anyone who has turned the opt-in off.
 - **Nothing was persisted as connected** (`isConnected` was already `false`) —
   `hydrate()` returns immediately, no Freighter calls are made at all.
 - **The extension is locked, uninstalled, or unreachable** — `isAppConnected` is
@@ -73,6 +82,15 @@ prompt the user, hydration clears the session instead of prompting silently on
 page load. This is the same contract the adapter documents in
 [Wallet Adapters → Reconnect vs. connect](./wallet-adapters.md#reconnect-vs-connect),
 and the behaviour exercised by `e2e/fixtures/wallet.ts`.
+
+## Turning the opt-in off
+
+Automatic reconnect is opt-in: the persisted flag is only set when the user
+explicitly enables it. To turn it off, the user disables the automatic-reconnect
+option in the wallet UI (or disconnects the wallet, which clears the persisted
+session). Once the flag is `false` or absent, subsequent page loads skip
+hydration entirely and the user must connect manually via
+[`ConnectWalletButton`](../src/components/ConnectWalletButton.tsx).
 
 ## Multi-tab reconciliation (#302)
 
@@ -138,12 +156,7 @@ guard) accepts exactly this shape:
 | `lastKnownAddress` | `string \| null` | Must be a valid Stellar public key when set; survives disconnects so the UI can offer "Reconnect G..." |
 | `network` | `string \| null` | As reported by the wallet, e.g. `TESTNET` |
 | `isConnected` | `boolean` | Required |
+| `autoReconnect` | `boolean` | Opt-in flag gating hydration; absent/false means no automatic reconnect |
 
-A payload that doesn't match (corrupted or hand-edited `localStorage`, an
-invalid address) is ignored on rehydrate and the store starts disconnected.
-`networkMismatch`, `error`/`errorKey`, `notInstalled`, `isConnecting` and
-`wasSessionCleared` are never persisted; they are recomputed at runtime.
-
-## State transitions
-
-`EXPECTED` is `NEXT_PUBLIC_NETWORK` upper-cased (`TESTNET` when unset).
+A payload that doesn't match (corrupted or hand-edited) is discarded and the
+store falls back to its initial disconnected state.
