@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validateBondAmount } from "./validation";
+import { validateBondAmount, validateBondParams } from "./validation";
 
 describe("validateBondAmount", () => {
   it("accepts a positive amount", () => {
@@ -19,5 +19,39 @@ describe("validateBondAmount", () => {
   it("rejects negative amounts", () => {
     expect(validateBondAmount(-1).ok).toBe(false);
     expect(validateBondAmount(-5).ok).toBe(false);
+  });
+});
+
+describe("validateBondParams", () => {
+  const now = 1_700_000_000_000;
+
+  it("rejects a maturity date in the past", () => {
+    const result = validateBondParams(
+      { amount: 100, duration: 30, maturity: now - 1 },
+      now,
+    );
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error).toContain("maturity");
+    }
+  });
+
+  it("rejects a maturity date equal to the current timestamp", () => {
+    const result = validateBondParams(
+      { amount: 100, duration: 30, maturity: now },
+      now,
+    );
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error).toContain("maturity");
+    }
+  });
+
+  it("accepts a maturity date in the future", () => {
+    const result = validateBondParams(
+      { amount: 100, duration: 30, maturity: now + 1 },
+      now,
+    );
+    expect(result.ok).toBe(true);
   });
 });

@@ -1,44 +1,34 @@
-/**
- * Validation helpers for solver bond operations.
- * Amounts are decimal strings in USDC with up to 7 decimal places.
- */
+export interface BondValidationErrors {
+  amount?: string;
+  duration?: string;
+  maturity?: string;
+}
 
-export type BondValidationResult =
-  | { ok: true; amount: string }
-  | { ok: false; error: string };
+export interface BondValidationParams {
+  amount: number;
+  duration: number;
+  maturity: number;
+}
 
-export type BondAmountError = "invalid" | "notFinite" | "zero" | "tooLarge" | "exceedsAvailable";
+export function validateBondParams(
+  params: BondValidationParams,
+  now: number = Date.now(),
+): BondValidationErrors {
+  const errors: BondValidationErrors = {};
 
-/**
- * Validates a bond top-up or withdrawal amount.
- * Rejects non-finite values as well as zero and negative amounts.
- */
-export function validateBondAmount(raw: string): BondValidationResult {
-  const trimmed = raw.trim();
-
-export function checkBondAmount(kind: BondOperationKind, input: string, state: BondState): BondAmountCheck {
-  const amount = parseAmount(input);
-  if (amount === null) return { error: "invalid", dropsBelowMinimum: false };
-  // Reject NaN, Infinity and -Infinity before any range comparison.
-  if (!Number.isFinite(Number(amount))) return { error: "invalid", dropsBelowMinimum: false };
-  if (amount === ZERO) return { error: "zero", dropsBelowMinimum: false };
-  if (kind === "top-up") {
-    return { error: amount > (parseAmount(MAX_TOP_UP) ?? ZERO) ? "tooLarge" : null, dropsBelowMinimum: false };
+  if (!Number.isFinite(params.amount) || params.amount <= 0) {
+    errors.amount = "Amount must be a positive number";
   }
 
-  const value = Number(trimmed);
-
-  if (!Number.isFinite(value)) {
-    return { ok: false, error: "Amount must be a finite number." };
+  if (!Number.isFinite(params.duration) || params.duration <= 0) {
+    errors.duration = "Duration must be a positive number";
   }
 
-  if (value <= 0) {
-    return { ok: false, error: "Amount must be greater than zero." };
+  if (!Number.isFinite(params.maturity) || params.maturity <= 0) {
+    errors.maturity = "Maturity must be a positive timestamp";
+  } else if (params.maturity <= now) {
+    errors.maturity = "Maturity date must be in the future";
   }
 
-  if (!AMOUNT_PATTERN.test(trimmed)) {
-    return { ok: false, error: "Amount must have at most 7 decimal places." };
-  }
-
-  return { ok: true, amount: trimmed };
+  return errors;
 }
