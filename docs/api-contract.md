@@ -44,6 +44,19 @@ Query: `address` (Stellar account address).
 - `429` → `{ "error": "rate-limited" }` with `Retry-After`
 - `502` → `{ "error": "unavailable" }`
 
+## `GET /api/verify-solver`
+
+Query: `address` (Stellar account address).
+
+- `200` → `{ "verified": boolean }`
+- `400` → `{ "error": "invalid-address" }`
+
+Example error response:
+
+```json
+{ "error": "invalid-address" }
+```
+
 `scripts/gen-api.mjs` supports only what the frontend needs: `components.schemas` with object and
 string-enum schemas; `string` (with `format: date-time` and `pattern`), `number`, `integer`,
 `boolean`, `const`, `$ref` to a component, and `[T, "null"]` for nullable scalars. Anything else
