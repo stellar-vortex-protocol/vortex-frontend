@@ -13,7 +13,9 @@ export const dynamic = "force-dynamic";
 const CACHE_TTL_MS = 60 * 60 * 1000;
 const MAX_CACHE_ENTRIES = 1_000;
 
-type CacheEntry = { at: number; ok: true; data: VerifySolverResponse } | { at: number; ok: false };
+type CacheEntry =
+  | { at: number; ok: true; data: VerifySolverResponse }
+  | { at: number; ok: false; status: number; error: string };
 const cache = new Map<string, CacheEntry>();
 // 10 requests burst, refilling at 1 request / 6 s per client IP.
 const takeToken = createTokenBucket(10, 1 / 6);
@@ -26,8 +28,8 @@ function remember(key: string, entry: CacheEntry) {
   cache.set(key, entry);
 }
 
-const unavailable = (status: number) =>
-  NextResponse.json({ error: "unavailable" }, { status, headers: { "Cache-Control": "no-store" } });
+const errorResponse = (status: number, error: string) =>
+  NextResponse.json({ error }, { status, headers: { "Cache-Control": "no-store" } });
 
 /**
  * GET /api/verify-solver?domain=example.com
@@ -40,28 +42,40 @@ const unavailable = (status: number) =>
 export async function GET(req: NextRequest) {
   const rawDomain = req.nextUrl.searchParams.get("domain");
   if (!rawDomain || rawDomain.trim() === "") {
-    return NextResponse.json({ error: "missing-domain" }, { status: 400 });
+    return errorResponse(400, "missing-domain");
   }
 
   const domain = normalizeDomain(rawDomain);
   if (!domain) {
-    return NextResponse.json({ error: "invalid-domain" }, { status: 400 });
+    return errorResponse(400, "invalid-domain");
   }
 
   const cached = cache.get(domain.ascii);
   if (cached && Date.now() - cached.at < CACHE_TTL_MS) {
     return cached.ok
       ? NextResponse.json(cached.data, { headers: { "Cache-Control": "public, max-age=3600" } })
-      : unavailable(502);
+      : errorResponse(cached.status, cached.error);
   }
 
   if (!takeToken(clientIp(req))) {
     return NextResponse.json({ error: "rate-limited" }, { status: 429, headers: { "Retry-After": "6" } });
   }
 
+  let body: string;
   try {
     const res = await safeFetch(`https://${domain.ascii}/.well-known/stellar.toml`);
-    const toml = parseStellarToml(res.body);
+    body = res.body;
+  } catch (err) {
+    secureLogger.warn("verify-solver: upstream RPC fetch failed", {
+      domain: domain.ascii,
+      code: (err as { code?: string }).code ?? "unknown",
+    });
+    remember(domain.ascii, { at: Date.now(), ok: false, status: 502, error: "upstream-rpc-error" });
+    return errorResponse(502, "upstream-rpc-error");
+  }
+
+  try {
+    const toml = parseStellarToml(body);
     const data: VerifySolverResponse = {
       domain: domain.ascii,
       domainUnicode: domain.unicode,
@@ -72,11 +86,11 @@ export async function GET(req: NextRequest) {
     remember(domain.ascii, { at: Date.now(), ok: true, data });
     return NextResponse.json(data, { headers: { "Cache-Control": "public, max-age=3600" } });
   } catch (err) {
-    secureLogger.warn("verify-solver: stellar.toml fetch failed", {
+    secureLogger.warn("verify-solver: verification failed", {
       domain: domain.ascii,
       code: (err as { code?: string }).code ?? "unknown",
     });
-    remember(domain.ascii, { at: Date.now(), ok: false });
-    return unavailable(502);
+    remember(domain.ascii, { at: Date.now(), ok: false, status: 422, error: "verification-failed" });
+    return errorResponse(422, "verification-failed");
   }
 }
