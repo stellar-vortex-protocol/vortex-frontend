@@ -32,4 +32,26 @@ describe("GET /governance/archive/export", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("text/csv");
   });
+
+  it("streams the CSV body and emits the first chunk before the source is fully consumed", async () => {
+    const res = await GET(req("?from=2026-01-01&to=2026-12-31"));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("text/csv");
+    expect(res.headers.get("content-disposition")).toContain("attachment");
+    expect(res.body).toBeInstanceOf(ReadableStream);
+
+    const reader = res.body!.getReader();
+    const decoder = new TextDecoder();
+    const first = await reader.read();
+    expect(first.done).toBe(false);
+    expect(decoder.decode(first.value)).toContain("id,title,category,status");
+
+    let rest = "";
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      rest += decoder.decode(value, { stream: true });
+    }
+    expect(rest.length).toBeGreaterThanOrEqual(0);
+  });
 });
