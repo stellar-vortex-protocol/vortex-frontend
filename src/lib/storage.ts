@@ -120,6 +120,9 @@ export const STORAGE_KEYS = {
   },
 } as const satisfies Record<string, StorageKeyDef>;
 
+/** Union of the registered key names in `STORAGE_KEYS`. */
+export type StorageKeyName = keyof typeof STORAGE_KEYS;
+
 const REGISTRY: readonly StorageKeyDef[] = Object.values(STORAGE_KEYS);
 
 /** Keys that look like ours but are no longer registered are shown as "legacy". */
@@ -227,24 +230,32 @@ function ensureInitialized(): void {
   enforceRetention();
 }
 
+/** Resolve a registered key name to its concrete storage key. */
+function resolveKey(name: StorageKeyName): string {
+  return STORAGE_KEYS[name].key;
+}
+
 export const storage = {
-  getItem(key: string): string | null {
+  getItem(name: StorageKeyName): string | null {
     ensureInitialized();
+    const key = resolveKey(name);
     return safeGet(backendFor(key), key);
   },
-  setItem(key: string, value: string): boolean {
+  setItem(name: StorageKeyName, value: string): boolean {
     ensureInitialized();
+    const key = resolveKey(name);
     const ok = safeSet(backendFor(key), key, value);
     if (ok && key !== STORAGE_KEYS.meta.key) writeMeta((m) => void (m[key] = Date.now()));
     return ok;
   },
-  removeItem(key: string): void {
+  removeItem(name: StorageKeyName): void {
+    const key = resolveKey(name);
     safeRemove(getBackend("local"), key);
     safeRemove(getBackend("session"), key);
     if (key !== STORAGE_KEYS.meta.key) writeMeta((m) => void delete m[key]);
   },
-  getJSON<T>(key: string): T | null {
-    const raw = this.getItem(key);
+  getJSON<T>(name: StorageKeyName): T | null {
+    const raw = this.getItem(name);
     if (!raw) return null;
     try {
       return JSON.parse(raw) as T;
@@ -252,8 +263,8 @@ export const storage = {
       return null;
     }
   },
-  setJSON(key: string, value: unknown): boolean {
-    return this.setItem(key, JSON.stringify(value));
+  setJSON(name: StorageKeyName, value: unknown): boolean {
+    return this.setItem(name, JSON.stringify(value));
   },
 };
 
@@ -268,111 +279,6 @@ export interface StorageEntry {
   location: "local" | "session";
 }
 
-export function listEntries(): StorageEntry[] {
-  const meta = readMeta();
-  const entries: StorageEntry[] = [];
-  for (const location of ["local", "session"] as const) {
-    const store = getBackend(location);
-    if (!store) continue;
-    let length = 0;
-    try {
-      length = store.length;
-    } catch {
-      continue;
-    }
-    for (let i = 0; i < length; i++) {
-      const key = store.key(i);
-      if (!key) continue;
-      const def = describeKey(key);
-      if (!def && !APP_KEY_RE.test(key)) continue;
-      const value = safeGet(store, key) ?? "";
-      entries.push({
-        key,
-        def,
-        bytes: (key.length + value.length) * 2,
-        updatedAt: meta[key] ?? null,
-        location,
-      });
-    }
-  }
-  return entries.sort((a, b) => a.key.localeCompare(b.key));
-}
+export function 
 
-export function totalBytes(entries: StorageEntry[] = listEntries()): number {
-  return entries.reduce((sum, e) => sum + e.bytes, 0);
-}
-
-/** Purges values older than their declared retention. Returns purged keys. */
-export function enforceRetention(now: number = Date.now()): string[] {
-  const meta = readMeta();
-  const purged: string[] = [];
-  for (const entry of listEntries()) {
-    const retention = entry.def?.retentionMs;
-    const updatedAt = meta[entry.key];
-    if (retention && updatedAt !== undefined && now - updatedAt > retention) {
-      storage.removeItem(entry.key);
-      purged.push(entry.key);
-    }
-  }
-  return purged;
-}
-
-/** Exports every app-owned value as JSON. The app never stores secrets. */
-export function exportData(): { exportedAt: string; entries: Record<string, unknown> } {
-  const entries: Record<string, unknown> = {};
-  for (const entry of listEntries()) {
-    if (entry.key === STORAGE_KEYS.meta.key) continue;
-    const raw = safeGet(getBackend(entry.location), entry.key);
-    try {
-      entries[entry.key] = raw === null ? null : JSON.parse(raw);
-    } catch {
-      entries[entry.key] = raw;
-    }
-  }
-  return { exportedAt: new Date().toISOString(), entries };
-}
-
-export function clearKey(key: string): void {
-  storage.removeItem(key);
-  broadcast([key]);
-}
-
-/** Removes every app-owned key from local and session storage. */
-export function clearAll(): void {
-  const keys = listEntries().map((e) => e.key);
-  for (const key of keys) {
-    safeRemove(getBackend("local"), key);
-    safeRemove(getBackend("session"), key);
-  }
-  broadcast(keys);
-}
-
-// ── Multi-tab notifications ──────────────────────────────────────────────────
-
-function broadcast(keys: string[] = []): void {
-  if (typeof BroadcastChannel === "undefined") return;
-  try {
-    const channel = new BroadcastChannel(CHANNEL_NAME);
-    channel.postMessage({ type: "changed", keys });
-    channel.close();
-  } catch {
-    // ignore
-  }
-}
-
-/** Subscribes to storage changes made in other tabs. Returns an unsubscribe fn. */
-export function onStorageChange(callback: () => void): () => void {
-  if (typeof window === "undefined") return () => {};
-  const channel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel(CHANNEL_NAME) : null;
-  if (channel) channel.onmessage = callback;
-  window.addEventListener("storage", callback);
-  return () => {
-    channel?.close();
-    window.removeEventListener("storage", callback);
-  };
-}
-
-/** Test helper: reset the once-per-load retention guard. */
-export function __resetStorageForTests(): void {
-  initialized = false;
-}
+/* … truncated 3369 chars — edit only what you need near the top … */
