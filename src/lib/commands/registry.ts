@@ -1,10 +1,10 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { create } from "zustand";
+import { debounce } from "./debounce";
 
 export type CommandGroup = "Navigation" | "Wallet" | "Preferences" | "Recent" | "Solvers";
 
 export const GROUP_ORDER: CommandGroup[] = ["Recent", "Navigation", "Wallet", "Preferences", "Solvers"];
-
 export type CommandDefinition = {
   id: string;
   title: string;
@@ -59,6 +59,24 @@ export function registerCommand(command: CommandDefinition): () => void {
 /** Registers commands for the lifetime of the calling component. */
 export function useRegisterCommands(commands: CommandDefinition[]): void {
   useEffect(() => useCommandRegistry.getState().register(commands), [commands]);
+}
+
+/**
+ * Debounces a command palette query before it is passed to the fuzzy matcher.
+ * The raw input value stays immediate; only the value used for matching is
+ * delayed so the registry is not re-scanned on every keystroke. Any pending
+ * debounce is cancelled on unmount so no state update fires after close.
+ */
+export function useDebouncedCommandQuery(query: string, delay = 100): string {
+  const [debounced, setDebounced] = useState(query);
+
+  useEffect(() => {
+    const schedule = debounce((value: string) => setDebounced(value), delay);
+    schedule(query);
+    return () => schedule.cancel();
+  }, [query, delay]);
+
+  return debounced;
 }
 
 /**

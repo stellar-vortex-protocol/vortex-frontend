@@ -1,3 +1,5 @@
+import { debounce } from "./debounce";
+
 export type FuzzyMatch = { score: number; indices: number[] };
 
 /**
@@ -47,4 +49,24 @@ export function rankByQuery<T>(
   });
   ranked.sort((a, b) => b.score - a.score || a.order - b.order);
   return ranked.map(({ item, score, indices }) => ({ item, score, indices }));
+}
+
+/**
+ * Debounced variant of rankByQuery. Returns a function that schedules the
+ * ranking after the user pauses typing, plus a cancel handle for unmount.
+ */
+export function createDebouncedRanker<T>(
+  items: T[],
+  getTitle: (item: T) => string,
+  getKeywords: (item: T) => string[] = () => [],
+  onRanked: (ranked: RankedItem<T>[]) => void,
+  delay = 100,
+): { schedule: (query: string) => void; cancel: () => void } {
+  const debounced = debounce((query: string) => {
+    onRanked(rankByQuery(items, query, getTitle, getKeywords));
+  }, delay);
+  return {
+    schedule: (query: string) => debounced(query),
+    cancel: () => debounced.cancel(),
+  };
 }
