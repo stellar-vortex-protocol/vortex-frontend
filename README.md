@@ -361,3 +361,6 @@ public issue for security-sensitive details.
 
 <!-- handsoff-issue-895 -->
 - #895: Toast notifications never reach the screen reader
+
+<!-- handsoff-issue-970 -->
+- #970: `docs/configuration.md` still documents the removed `NEXT_PUBLIC_LEGACY_QUOTE_API` flag
