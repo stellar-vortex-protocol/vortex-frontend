@@ -1,21 +1,26 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Nav } from "@/components/Nav";
 import { Footer } from "@/components/Footer";
 import { DataTable, type DataTableColumn } from "@/components/DataTable";
 import { EmptyState } from "@/components/EmptyState";
 import { IntentComparePanel, MAX_COMPARE_INTENTS } from "@/components/IntentComparePanel";
+import { IntentSearchBox } from "@/components/IntentSearchBox";
 import { SkeletonCard } from "@/components/Skeleton";
 import { useColumnVisibility } from "@/hooks/useColumnVisibility";
 import { useLiveIntents } from "@/hooks/useLiveIntents";
 import { useLiveRelativeTime } from "@/hooks/useLiveRelativeTime";
+import { debounce } from "@/lib/commands/debounce";
 import { buildIntentsCsv, downloadCsv } from "@/lib/csv";
 import { CHAINS } from "@/lib/marketData";
 import {
   STATUS_OPTIONS,
+  matchesSearch,
+  parseSearch,
   readChain,
+  readQuery,
   readSort,
   readStatus,
   type SortOption,
@@ -27,6 +32,8 @@ import type { FeedItem } from "@/lib/types";
 
 const PAGE_SIZE = 10;
 const BACK_TO_TOP_OFFSET = 400;
+/** Quiet time after the last keystroke before the search is applied. */
+export const SEARCH_DEBOUNCE_MS = 300;
 
 const COLUMN_IDS = ["amount", "chain", "solver", "status", "time"] as const;
 type ColumnId = (typeof COLUMN_IDS)[number];
@@ -81,6 +88,18 @@ function readUrlState() {
     chain: readChain(params.get("chain")),
     sort: readSort(params.get("sort")),
   };
+}
+
+function readUrlQuery(): string {
+  return readQuery(new URLSearchParams(window.location.search).get("q")).trim();
+}
+
+/** Edits the current query string in place, without adding a history entry. */
+function replaceUrlParams(edit: (params: URLSearchParams) => void) {
+  const params = new URLSearchParams(window.location.search);
+  edit(params);
+  const qs = params.toString();
+  window.history.replaceState(null, "", qs ? `${window.location.pathname}?${qs}` : window.location.pathname);
 }
 
 function ColumnsMenu({
@@ -172,6 +191,10 @@ export default function ExplorePageClient() {
   );
 
   const [filters, setFilters] = useState(readUrlState);
+  // `searchInput` follows every keystroke; `query` is the settled value that
+  // drives filtering and `?q=`.
+  const [searchInput, setSearchInput] = useState(readUrlQuery);
+  const [query, setQuery] = useState(searchInput);
   const [page, setPage] = useState(1);
   const [showBackToTop, setShowBackToTop] = useState(false);
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
@@ -194,24 +217,48 @@ export default function ExplorePageClient() {
     const next = { ...filters, ...patch };
     setFilters(next);
     setPage(1);
-    const params = new URLSearchParams(window.location.search);
     const defaults = { status: "all", chain: "all", sort: "newest" } as const;
-    for (const key of ["status", "chain", "sort"] as const) {
-      if (next[key] === defaults[key]) params.delete(key);
-      else params.set(key, next[key]);
+    replaceUrlParams((params) => {
+      for (const key of ["status", "chain", "sort"] as const) {
+        if (next[key] === defaults[key]) params.delete(key);
+        else params.set(key, next[key]);
+      }
+    });
+  };
+
+  const applySearch = useCallback((value: string) => {
+    const next = readQuery(value).trim();
+    setQuery(next);
+    setPage(1);
+    replaceUrlParams((params) => {
+      if (next) params.set("q", next);
+      else params.delete("q");
+    });
+  }, []);
+  const debouncedSearch = useMemo(() => debounce(applySearch, SEARCH_DEBOUNCE_MS), [applySearch]);
+  useEffect(() => () => debouncedSearch.cancel(), [debouncedSearch]);
+
+  const handleSearchChange = (value: string) => {
+    setSearchInput(value);
+    if (value.trim()) {
+      debouncedSearch.schedule(value);
+      return;
     }
-    const qs = params.toString();
-    window.history.replaceState(null, "", qs ? `${window.location.pathname}?${qs}` : window.location.pathname);
+    // Clearing resets at once; cancel so a pending older query can't come back.
+    debouncedSearch.cancel();
+    applySearch("");
   };
 
   const filtered = useMemo(() => {
+    const search = parseSearch(query);
     const matching = intents.filter(
       (i) =>
         (filters.status === "all" || i.status === filters.status) &&
-        (filters.chain === "all" || i.srcChain === filters.chain),
+        (filters.chain === "all" || i.srcChain === filters.chain) &&
+        matchesSearch(i, search),
     );
     return sortIntents(matching, filters.sort);
-  }, [intents, filters]);
+  }, [intents, filters, query]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
@@ -264,6 +311,7 @@ export default function ExplorePageClient() {
         </div>
 
         <div className="flex flex-wrap items-center gap-3 mb-4">
+          <IntentSearchBox value={searchInput} onChange={handleSearchChange} />
           <select
             aria-label="Filter by status"
             value={filters.status}

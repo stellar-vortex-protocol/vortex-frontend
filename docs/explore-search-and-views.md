@@ -18,8 +18,11 @@ The Explore search box accepts free text plus structured tokens:
   free text. The value is everything after the first colon.
 - Queries are capped at 200 characters, and bidi/zero-width characters are
   stripped.
-- The query is kept in `?q=` and written with a debounced `router.replace`,
-  so typing doesn't add history entries.
+- Typing is debounced (300 ms, `debounce` from `src/lib/commands/debounce.ts`):
+  the list is filtered, and `?q=` updated, once typing stops. Clearing the box
+  cancels any pending search and resets the list immediately.
+- The query is kept in `?q=` and written with `history.replaceState`, so
+  typing doesn't add history entries.
 - Suggestions use the WAI-ARIA combobox pattern: arrow keys move, Enter
   accepts, and Escape closes the list (a second Escape clears the input).
   Recent searches are persisted (up to 8, synced across tabs) and can be
