@@ -64,13 +64,19 @@ describe("checkManifest", () => {
       { file: "ci.yml", text: "- run: npm run build:storybook" },
     ]);
     expect(errors).toEqual([
-      'ci.yml: runs "npm run build:storybook" but package.json has no "build:storybook" script',
+      '[missing-script] ci.yml: runs "npm run build:storybook" but package.json has no "build:storybook" script',
     ]);
   });
 
   it("fails on duplicate keys", () => {
     expect(checkManifest(duplicateKeyManifest, [])).toEqual([
-      'package.json: duplicate key "scripts.check:env"',
+      '[duplicate-key] package.json: duplicate key "scripts.check:env"',
     ]);
+  });
+
+  it("names the check when package.json is not valid JSON", () => {
+    const errors = checkManifest('{ "scripts": ', []);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatch(/^\[invalid-json\] package\.json: /);
   });
 });
