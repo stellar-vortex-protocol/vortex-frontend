@@ -46,9 +46,10 @@ export function checkNodeVersion({ root = ROOT, nodeVersion = process.versions.n
   const want = required.split(".");
   const have = nodeVersion.split(".");
   const matches = want.every((part, i) => part === have[i]);
-  if (matches) return { name: `${name} (${nodeVersion})`, status: "pass" };
+  const versions = `have ${nodeVersion}, need ${required}`;
+  if (matches) return { name: `${name} (${versions})`, status: "pass" };
   return {
-    name: `${name} (have ${nodeVersion}, need ${required})`,
+    name: `${name} (${versions})`,
     status: "fail",
     fix: `Switch Node with your version manager: "nvm install && nvm use", "fnm use", or "volta install node@${required}".`,
   };
