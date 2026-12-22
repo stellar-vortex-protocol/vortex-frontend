@@ -217,8 +217,11 @@ The staging deployment targets Stellar Testnet and connects to a staging relay s
 - **Solvers:** Multiple solver profiles with varying bond sizes, completion volumes, and latency profiles to validate leaderboard rendering and edge cases.
 - **Data Seeding Script:** Maintainers can seed or reset staging data using:
   ```bash
-  node scripts/seed-staging-data.mjs --api-url <STAGING_RELAY_URL>
+  npm run seed:staging -- --api-url <STAGING_RELAY_URL>
   ```
+  Both arguments are optional, and the `--` is required for npm to forward them to the script:
+  - `--api-url <url>`: relay to seed. Defaults to `NEXT_PUBLIC_API_URL` from the shell environment, then `https://staging-api.vortex-protocol.org`.
+  - `--dry-run`: print a summary without sending a request.
 
 ---
 

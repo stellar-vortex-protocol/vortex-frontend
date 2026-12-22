@@ -8,7 +8,12 @@
  * and solver reputation profiles.
  *
  * Usage:
- *   node scripts/seed-staging-data.mjs [--dry-run] [--api-url <url>]
+ *   npm run seed:staging -- [--dry-run] [--api-url <url>]
+ *
+ * Options:
+ *   --api-url <url>  Relay to seed. Defaults to NEXT_PUBLIC_API_URL from the
+ *                    shell environment, then https://staging-api.vortex-protocol.org.
+ *   --dry-run        Print the summary without sending a request.
  */
 
 const DRY_RUN = process.argv.includes("--dry-run");
