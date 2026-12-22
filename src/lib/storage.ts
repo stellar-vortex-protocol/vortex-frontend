@@ -83,6 +83,20 @@ export const STORAGE_KEYS = {
     retentionMs: null,
     owner: "src/hooks/useColumnVisibility.ts",
   },
+  leaderboardColumns: {
+    key: "vortex:leaderboard-columns",
+    purpose: "privacy.purpose.columns",
+    sensitivity: "preference",
+    retentionMs: null,
+    owner: "src/components/solve/SolverLeaderboard.tsx",
+  },
+  commandRecents: {
+    key: "vortex:command-recents",
+    purpose: "privacy.purpose.commandRecents",
+    sensitivity: "personal",
+    retentionMs: 30 * DAY,
+    owner: "src/lib/commands/recents.ts",
+  },
   motionPreference: {
     key: "vortex-motion-preference",
     purpose: "privacy.purpose.motion",
@@ -119,6 +133,22 @@ export const STORAGE_KEYS = {
     owner: "src/lib/storage.ts",
   },
 } as const satisfies Record<string, StorageKeyDef>;
+
+/** Name of an entry in the registry, e.g. `"recentChains"`. */
+export type StorageKeyName = keyof typeof STORAGE_KEYS;
+
+type StoredKeyOf<D> = D extends { key: infer K extends string; prefix: true }
+  ? `${K}${string}`
+  : D extends { key: infer K extends string }
+    ? K
+    : never;
+
+/**
+ * A storage key the facade accepts: the exact `key` of a registry entry, or
+ * any string starting with it when the entry is a `prefix`. Unregistered keys
+ * and typos fail to compile.
+ */
+export type StorageKey = { [N in StorageKeyName]: StoredKeyOf<(typeof STORAGE_KEYS)[N]> }[StorageKeyName];
 
 const REGISTRY: readonly StorageKeyDef[] = Object.values(STORAGE_KEYS);
 
@@ -227,23 +257,28 @@ function ensureInitialized(): void {
   enforceRetention();
 }
 
+/** Untyped removal for keys discovered at runtime, including legacy ones. */
+function removeStoredKey(key: string): void {
+  safeRemove(getBackend("local"), key);
+  safeRemove(getBackend("session"), key);
+  if (key !== STORAGE_KEYS.meta.key) writeMeta((m) => void delete m[key]);
+}
+
 export const storage = {
-  getItem(key: string): string | null {
+  getItem(key: StorageKey): string | null {
     ensureInitialized();
     return safeGet(backendFor(key), key);
   },
-  setItem(key: string, value: string): boolean {
+  setItem(key: StorageKey, value: string): boolean {
     ensureInitialized();
     const ok = safeSet(backendFor(key), key, value);
     if (ok && key !== STORAGE_KEYS.meta.key) writeMeta((m) => void (m[key] = Date.now()));
     return ok;
   },
-  removeItem(key: string): void {
-    safeRemove(getBackend("local"), key);
-    safeRemove(getBackend("session"), key);
-    if (key !== STORAGE_KEYS.meta.key) writeMeta((m) => void delete m[key]);
+  removeItem(key: StorageKey): void {
+    removeStoredKey(key);
   },
-  getJSON<T>(key: string): T | null {
+  getJSON<T>(key: StorageKey): T | null {
     const raw = this.getItem(key);
     if (!raw) return null;
     try {
@@ -252,7 +287,7 @@ export const storage = {
       return null;
     }
   },
-  setJSON(key: string, value: unknown): boolean {
+  setJSON(key: StorageKey, value: unknown): boolean {
     return this.setItem(key, JSON.stringify(value));
   },
 };
@@ -310,7 +345,7 @@ export function enforceRetention(now: number = Date.now()): string[] {
     const retention = entry.def?.retentionMs;
     const updatedAt = meta[entry.key];
     if (retention && updatedAt !== undefined && now - updatedAt > retention) {
-      storage.removeItem(entry.key);
+      removeStoredKey(entry.key);
       purged.push(entry.key);
     }
   }
@@ -333,7 +368,7 @@ export function exportData(): { exportedAt: string; entries: Record<string, unkn
 }
 
 export function clearKey(key: string): void {
-  storage.removeItem(key);
+  removeStoredKey(key);
   broadcast([key]);
 }
 

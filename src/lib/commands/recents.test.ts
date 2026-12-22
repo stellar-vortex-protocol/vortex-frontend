@@ -5,7 +5,7 @@ import { registerCommand } from "./registry";
 
 describe("command recents", () => {
   beforeEach(() => {
-    storage.remove(STORAGE_KEYS.commandRecents);
+    storage.removeItem(STORAGE_KEYS.commandRecents.key);
   });
 
   it("drops ids that are no longer in the registry", () => {
@@ -16,7 +16,7 @@ describe("command recents", () => {
       run: () => {},
     });
 
-    storage.set(STORAGE_KEYS.commandRecents, ["known.command", "bogus.command"]);
+    storage.setJSON(STORAGE_KEYS.commandRecents.key, ["known.command", "bogus.command"]);
 
     expect(getRecentCommandIds()).toEqual(["known.command"]);
 

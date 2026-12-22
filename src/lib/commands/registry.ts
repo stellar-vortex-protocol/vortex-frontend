@@ -56,6 +56,11 @@ export function registerCommand(command: CommandDefinition): () => void {
   return useCommandRegistry.getState().register([command]);
 }
 
+/** Whether a command with this id is currently registered. */
+export function isRegisteredCommand(id: string): boolean {
+  return Object.hasOwn(useCommandRegistry.getState().commands, id);
+}
+
 /** Registers commands for the lifetime of the calling component. */
 export function useRegisterCommands(commands: CommandDefinition[]): void {
   useEffect(() => useCommandRegistry.getState().register(commands), [commands]);

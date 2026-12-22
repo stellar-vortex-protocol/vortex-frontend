@@ -22,10 +22,14 @@ All browser storage goes through `src/lib/storage.ts`. ESLint `no-restricted-glo
 | `vortex:knownAddresses` | Address-poisoning reference set | personal | 90 days | `src/lib/knownAddresses.ts` |
 | `vortex:intent-notes:<address>` | Private notes and colour tags on your own intents, one key per wallet. Local only, never synced | personal | until cleared | `src/lib/intentNotes.ts` |
 | `vortex:columns:*` | Table column visibility | preference | until cleared | `useColumnVisibility` |
+| `vortex:leaderboard-columns` | Solver leaderboard column visibility | preference | until cleared | `SolverLeaderboard` |
+| `vortex:command-recents` | Recently used command palette commands | personal | 30 days | `src/lib/commands/recents.ts` |
 | `vortex-motion-preference` | Reduced-motion preference | preference | until cleared | `SettingsPanel` |
 | `vortex-onboarding-seen`, `vortex_solver_onboarding_dismissed` | Onboarding dismissed | preference | until cleared | `OnboardingHints`, `SolvePageClient` |
 | `vortex:privateMode` | Private mode flag | preference | until cleared | `storage.ts` |
 | `vortex:storage-meta` | Last-updated timestamps | preference | until cleared | `storage.ts` |
+
+The facade's methods only accept a `StorageKey`, a type derived from this registry: an exact registered key, or a registered prefix plus a suffix. A typo or an unregistered key fails `npm run typecheck`, so add the `STORAGE_KEYS` entry first.
 
 Keys that start with `vortex` but are not in the registry (left over from older versions) appear as **legacy** and can be cleared.
 

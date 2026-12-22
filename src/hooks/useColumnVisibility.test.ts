@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import { useColumnVisibility } from "./useColumnVisibility";
 
-const KEY = "test-columns";
+const KEY = "vortex:columns:test";
 const COLUMNS = ["a", "b", "c", "d"] as const;
 const ALWAYS = ["a", "d"] as const;
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { storage } from "@/lib/storage";
+import { storage, type StorageKey } from "@/lib/storage";
 
 export type ColumnVisibility<K extends string> = Record<K, boolean>;
 
@@ -11,7 +11,7 @@ export type ColumnVisibility<K extends string> = Record<K, boolean>;
  *   may have changed since the preference was written).
  */
 export function useColumnVisibility<K extends string>(
-  storageKey: string,
+  storageKey: StorageKey,
   allColumns: readonly K[],
   alwaysVisible: readonly K[] = [],
 ): {

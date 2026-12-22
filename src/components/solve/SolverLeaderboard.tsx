@@ -11,6 +11,7 @@ import { useColumnVisibility } from "@/hooks/useColumnVisibility";
 import { useQueryState } from "@/hooks/useQueryState";
 import { useLocale, useTranslation } from "@/lib/i18n/I18nProvider";
 import type { MessageKey } from "@/lib/i18n";
+import { STORAGE_KEYS } from "@/lib/storage";
 import { sanitizeDisplayText } from "@/lib/textSafety";
 import { buildCsv, downloadCsv } from "@/lib/csv";
 import {
@@ -102,7 +103,7 @@ export function SolverLeaderboard() {
 
   const { solvers, isLoading, error } = useSolvers(timeWindow);
   const { visibility, toggle, isToggleable } = useColumnVisibility<ColumnId>(
-    "vortex:leaderboard-columns",
+    STORAGE_KEYS.leaderboardColumns.key,
     COLUMN_IDS,
     ALWAYS_VISIBLE,
   );
