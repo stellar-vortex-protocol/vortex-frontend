@@ -21,7 +21,10 @@ export function fuzzyMatch(query: string, text: string): FuzzyMatch | null {
     indices.push(index);
     from = index + 1;
   }
-  if (t.startsWith(q)) score += 5;
+  // An exact prefix match must always outrank any scattered subsequence
+  // match for the same query, regardless of how many word-start or
+  // contiguous-run bonuses the scattered match accumulates.
+  if (t.startsWith(q)) score += q.length * 10 + 100;
   return { score, indices };
 }
 

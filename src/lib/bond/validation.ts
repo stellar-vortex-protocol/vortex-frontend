@@ -42,3 +42,47 @@ export function checkBondAmount(kind: BondOperationKind, input: string, state: B
 
   return { ok: true, amount: trimmed };
 }
+
+export type BondMaturityDateResult =
+  | { ok: true; date: string }
+  | { ok: false; error: string };
+
+const MATURITY_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Validates a bond maturity date (YYYY-MM-DD).
+ * Rejects unparseable dates, past dates, and dates that fall on a weekend,
+ * since the bond adapter only settles on business days.
+ */
+export function validateBondMaturityDate(raw: string, now: Date = new Date()): BondMaturityDateResult {
+  const trimmed = raw.trim();
+
+  if (!MATURITY_DATE_PATTERN.test(trimmed)) {
+    return { ok: false, error: "Maturity date must be in YYYY-MM-DD format." };
+  }
+
+  const [year, month, day] = trimmed.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+
+  // Reject dates that roll over (e.g. 2025-02-30) or are otherwise invalid.
+  if (
+    Number.isNaN(date.getTime()) ||
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day
+  ) {
+    return { ok: false, error: `Maturity date ${trimmed} is not a valid date.` };
+  }
+
+  const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  if (date.getTime() < today.getTime()) {
+    return { ok: false, error: `Maturity date ${trimmed} must not be in the past.` };
+  }
+
+  const weekday = date.getUTCDay();
+  if (weekday === 0 || weekday === 6) {
+    return { ok: false, error: `Maturity date ${trimmed} must be a business day (not a weekend).` };
+  }
+
+  return { ok: true, date: trimmed };
+}

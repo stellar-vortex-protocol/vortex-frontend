@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validateBondAmount } from "./validation";
+import { validateBondAmount, validateBondMaturity } from "./validation";
 
 describe("validateBondAmount", () => {
   it("accepts a positive amount", () => {
@@ -19,5 +19,32 @@ describe("validateBondAmount", () => {
   it("rejects negative amounts", () => {
     expect(validateBondAmount(-1).ok).toBe(false);
     expect(validateBondAmount(-5).ok).toBe(false);
+  });
+});
+
+describe("validateBondMaturity", () => {
+  it("rejects a Saturday maturity date", () => {
+    // 2030-06-01 is a Saturday
+    const result = validateBondMaturity("2030-06-01");
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error).toContain("2030-06-01");
+      expect(result.error.toLowerCase()).toContain("business day");
+    }
+  });
+
+  it("rejects a Sunday maturity date", () => {
+    // 2030-06-02 is a Sunday
+    const result = validateBondMaturity("2030-06-02");
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error).toContain("2030-06-02");
+      expect(result.error.toLowerCase()).toContain("business day");
+    }
+  });
+
+  it("accepts a weekday maturity date", () => {
+    // 2030-06-03 is a Monday
+    expect(validateBondMaturity("2030-06-03").ok).toBe(true);
   });
 });
