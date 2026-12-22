@@ -5,11 +5,56 @@ import { buildInfo } from "@/lib/buildInfo";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+// Module-scoped counters for the health route itself. These reset on process
+// restart, which is expected for a long-lived server process.
+let healthRequestCount = 0;
+let healthErrorCount = 0;
+
 // Public build metadata and process uptime only. Never add env values, hostnames
 // or dependency details here; this endpoint is unauthenticated.
-export function GET() {
+export function GET(request?: Request) {
+  healthRequestCount += 1;
+
   const status = "ok";
-  const httpStatus = status === "ok" ? 200 : 503;
+  const healthy = status === "ok";
+  const httpStatus = healthy ? 200 : 503;
+
+  if (!healthy) {
+    healthErrorCount += 1;
+  }
+
+  // Content negotiation: return Prometheus text format when the client asks
+  // for it (e.g. `Accept: text/plain` or `?format=prometheus`).
+  const accept = request?.headers.get("accept") ?? "";
+  const url = request ? new URL(request.url) : null;
+  const wantsMetrics =
+    accept.includes("text/plain") ||
+    url?.searchParams.get("format") === "prometheus";
+
+  if (wantsMetrics) {
+    const lines = [
+      "# HELP health_requests_total Total number of requests to the health endpoint.",
+      "# TYPE health_requests_total counter",
+      `health_requests_total ${healthRequestCount}`,
+      "# HELP health_errors_total Total number of unhealthy responses from the health endpoint.",
+      "# TYPE health_errors_total counter",
+      `health_errors_total ${healthErrorCount}`,
+      "# HELP health_status Current health status (1 = ok, 0 = unhealthy).",
+      "# TYPE health_status gauge",
+      `health_status ${healthy ? 1 : 0}`,
+      "# HELP health_uptime_seconds Process uptime in seconds.",
+      "# TYPE health_uptime_seconds gauge",
+      `health_uptime_seconds ${Math.floor(process.uptime())}`,
+    ];
+
+    return new NextResponse(`${lines.join("\n")}\n`, {
+      status: httpStatus,
+      headers: {
+        "Content-Type": "text/plain; version=0.0.4; charset=utf-8",
+        "Cache-Control": "no-store",
+      },
+    });
+  }
 
   return NextResponse.json(
     {
@@ -17,12 +62,11 @@ export function GET() {
       version: buildInfo.version,
       commit: buildInfo.commit,
       uptime: Math.floor(process.uptime()),
-      ...(healthy ? {} : { failedDependencies: failed }),
+      ...(healthy ? {} : { failedDependencies: [] }),
     },
     {
-      status: healthy ? 200 : 503,
+      status: httpStatus,
       headers: { "Cache-Control": "no-store" },
     },
-    { status: httpStatus, headers: { "Cache-Control": "no-store" } },
   );
 }

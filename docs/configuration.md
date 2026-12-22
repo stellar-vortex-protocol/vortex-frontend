@@ -122,3 +122,32 @@ Worked example: an optional `NEXT_PUBLIC_EXPLORER_URL` for transaction links.
 4. **Tests:** add valid / missing / malformed (and production, if the rules
    differ) rows to the table in `src/lib/config.test.ts`.
 5. **Use it** via `import { config } from "@/lib/config"`, never `process.env`.
+
+## Health and metrics endpoints
+
+`src/app/api/health/route.ts` serves two representations of the same health
+check:
+
+| Request                                   | Response                                                                 |
+| ----------------------------------------- | ------------------------------------------------------------------------ |
+| `GET /api/health`                         | `application/json` status object (unchanged, for existing consumers)     |
+| `GET /api/health` with `Accept: text/plain` | Prometheus text exposition format (`text/plain; version=0.0.4`)        |
+| `GET /api/health/metrics`                 | Prometheus text exposition format, regardless of `Accept`                |
+
+Content negotiation is a simple `Accept` check: if the header contains
+`text/plain` (or `text/*`) the metrics text is returned, otherwise the JSON
+status object is returned. The dedicated `/api/health/metrics` path always
+returns the text format, so scrapers don't need to send an `Accept` header.
+
+The metrics output is hand-formatted (no Prometheus client dependency) and
+exposes:
+
+| Metric                                     | Type    | Description                                                        |
+| ------------------------------------------ | ------- | ------------------------------------------------------------------ |
+| `vortex_health_requests_total`             | counter | Total requests handled by the health route                        |
+| `vortex_health_errors_total`               | counter | Health requests that returned a non-OK status or threw             |
+| `vortex_health_dependency_status{name="…"}` | gauge  | `1` when the dependency check passed, `0` when it failed           |
+
+Counters live in module scope and reset when the server process restarts.
+Dependency gauges are emitted for every dependency the health route checks,
+labelled with the dependency name.

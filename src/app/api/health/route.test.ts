@@ -48,4 +48,46 @@ describe('GET /api/health', () => {
     expect(res.status).toBe(503);
     expect(body.status).toBe('unhealthy');
   });
+
+  it('returns Prometheus-style metrics when the metrics branch is requested', async () => {
+    checkDatabase.mockResolvedValue({ status: 'healthy' });
+    checkRedis.mockResolvedValue({ status: 'healthy' });
+
+    const res = await GET(
+      new Request('http://localhost/api/health?format=metrics'),
+    );
+    const body = await res.text();
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toContain('text/plain');
+    expect(body).toContain('health_requests_total');
+    expect(body).toContain('health_errors_total');
+    expect(body).toContain('health_dependency_status');
+    expect(body).toContain('dependency="database"');
+    expect(body).toContain('dependency="redis"');
+  });
+
+  it('increments request and error counters across health requests', async () => {
+    checkDatabase.mockResolvedValue({ status: 'healthy' });
+    checkRedis.mockResolvedValue({ status: 'healthy' });
+
+    await GET();
+    await GET();
+
+    checkDatabase.mockResolvedValue({ status: 'unhealthy' });
+    await GET();
+
+    const res = await GET(
+      new Request('http://localhost/api/health?format=metrics'),
+    );
+    const body = await res.text();
+
+    const requestsMatch = body.match(/^health_requests_total (\d+)$/m);
+    const errorsMatch = body.match(/^health_errors_total (\d+)$/m);
+
+    expect(requestsMatch).not.toBeNull();
+    expect(errorsMatch).not.toBeNull();
+    expect(Number(requestsMatch?.[1])).toBeGreaterThanOrEqual(4);
+    expect(Number(errorsMatch?.[1])).toBeGreaterThanOrEqual(1);
+  });
 });
