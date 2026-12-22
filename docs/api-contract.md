@@ -27,12 +27,31 @@ bucket is empty the route responds with `429` and a `Retry-After` header
 
 ## `GET /api/account-status`
 
-Query: `address` (Stellar public key).
+Reports whether a Stellar account exists on the ledger. Implemented in
+`src/app/api/account-status/route.ts` as a proxy to Horizon for the network set in
+`NEXT_PUBLIC_NETWORK` (testnet when unset or unknown).
+
+Query: `address` (Stellar public key, required).
 
 - `200` → `{ "funded": boolean }`
 - `400` → `{ "error": "invalid-address" }`
 - `429` → `{ "error": "rate-limited" }` with `Retry-After`
 - `502` → `{ "error": "unavailable" }`
+
+Success body:
+
+| Field    | Type      | Description                                                              |
+| -------- | --------- | ------------------------------------------------------------------------ |
+| `funded` | `boolean` | `true` when the account exists on the ledger, `false` when it does not.  |
+
+The queried address and the account balance are not returned.
+
+| Status | When                                                                                       |
+| ------ | ------------------------------------------------------------------------------------------ |
+| `200`  | Horizon answered. An account Horizon does not know (its `404`) is `{ "funded": false }`.   |
+| `400`  | `address` is missing or is not a valid Stellar public key.                                 |
+| `429`  | The caller used up its budget: a burst of 30 requests, refilled at one every 2 seconds. `Retry-After` is `2`. |
+| `502`  | Horizon returned any other error, was unreachable, or took longer than 5 seconds.          |
 
 ## `GET /api/federation`
 
@@ -95,36 +114,3 @@ shared helper in `src/lib/chain/`).
 
 A missing or malformed `address` is rejected with `400` and an error body instead of returning a
 `200` with an empty verdict.
-
-## Account-status endpoint response shape
-
-`GET /api/account-status` (`src/app/api/account-status/route.ts`) returns the current status of a
-Stellar account. The response body is a JSON object with the following fields:
-
-| Field     | Type      | Description                                                       |
-| --------- | --------- | ----------------------------------------------------------------- |
-| `address` | `string`  | The Stellar account address that was queried.                     |
-| `funded`  | `boolean` | Whether the account exists on-chain (has been funded).            |
-| `balance` | `string`  | Account balance as a decimal string; `"0"` when not funded.       |
-
-Example response for a funded account:
-
-```json
-{
-  "address": "G...",
-  "funded": true,
-  "balance": "100.0000000"
-}
-```
-
-Example response for an account that has not been funded:
-
-```json
-{
-  "address": "G...",
-  "funded": false,
-  "balance": "0"
-}
-```
-
-Balances are decimal strings, never numbers, consistent with the amount rule above.
