@@ -38,6 +38,18 @@ export const es: Record<keyof typeof en, string> = {
   "bond.error.exceedsAvailable": "La cantidad supera tu fianza disponible.",
 
   "solve.deadline.expired": "Vencido",
+  "solve.leaderboard.title": "Solvers activos",
+  "solve.leaderboard.error": "No se pudo cargar la clasificación.",
+  "solve.leaderboard.empty": "Aún no hay solvers activos.",
+  "solve.leaderboard.volume": "Volumen",
+  "solve.leaderboard.fills": "Ejecuciones",
+  "solve.leaderboard.success": "% de éxito",
+  "solve.leaderboard.avgTime": "Tiempo medio",
+  "solve.leaderboard.sort.name": "Nombre",
+  "solve.leaderboard.sortLabel": "Ordenar solvers",
+  "solve.leaderboard.sortBy": "Ordenar por {field}",
+  "solve.leaderboard.sortByAscending": "Ordenar por {field}, orden ascendente actual",
+  "solve.leaderboard.sortByDescending": "Ordenar por {field}, orden descendente actual",
 
   "wave.breadcrumb": "Seguimiento de Wave",
   "wave.eyebrow": "Drips Wave",
