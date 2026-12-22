@@ -10,13 +10,34 @@ import { readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+const ALLOWLIST_FILE = 'scripts/empty-modules-allowlist.json';
+
 /**
- * Known-empty files awaiting restoration (issues #61–#65 and sibling non-security
- * restoration issues). TIME-BOXED: this list must shrink to zero.
+ * Splits allowlist entries (`{ path, reason }`) into the exempted paths and a
+ * list of problems, one for each entry that does not say why it is exempt.
  */
-export const ALLOWLIST = new Set(
-  JSON.parse(readFileSync(path.join(process.cwd(), 'scripts', 'empty-modules-allowlist.json'), 'utf8')),
-);
+export function parseAllowlist(entries) {
+  const paths = new Set();
+  const problems = [];
+  entries.forEach((entry, index) => {
+    const file = typeof entry === 'string' ? entry : entry?.path;
+    if (typeof file !== 'string' || !file.trim()) {
+      problems.push(`entry ${index}: missing "path"`);
+      return;
+    }
+    paths.add(file);
+    if (typeof entry.reason !== 'string' || !entry.reason.trim()) problems.push(`${file}: missing "reason"`);
+  });
+  return { paths, problems };
+}
+
+/**
+ * Exempted files, mostly known-empty ones awaiting restoration (issues #61–#65
+ * and sibling non-security restoration issues). Each entry's `reason` says why
+ * it is listed. TIME-BOXED: the placeholders must shrink to zero.
+ */
+const allowlist = parseAllowlist(JSON.parse(readFileSync(path.join(process.cwd(), ALLOWLIST_FILE), 'utf8')));
+export const ALLOWLIST = allowlist.paths;
 
 const SOURCE = /^src\/.*\.(ts|tsx)$/;
 const EXEMPT_NO_EXPORT = /(\.d\.ts|\.test\.tsx?|\.spec\.tsx?)$/;
@@ -45,9 +66,12 @@ export function findProblems(files, root = '.', allowlist = ALLOWLIST) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const files = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean);
   const problems = findProblems(files);
+  if (allowlist.problems.length) {
+    console.error(`Invalid entries in ${ALLOWLIST_FILE}:\n${allowlist.problems.map((p) => `  ${p}`).join('\n')}`);
+  }
   if (problems.length) {
     console.error(`Empty/no-export modules found:\n${problems.map((p) => `  ${p}`).join('\n')}`);
-    process.exit(1);
   }
+  if (allowlist.problems.length || problems.length) process.exit(1);
   console.log('check:no-empty-modules OK');
 }

@@ -456,7 +456,7 @@ An address-adjacent free-text field (such as a future memo field) currently bypa
 
 **Single SSRF guard:** `src/lib/server/safeFetch.ts` is the only sanctioned path for any server-side fetch to a non-fixed, user- or third-party-influenced host, and the only place a private-IP blocklist may live. `npm run check:single-ssrf-guard` (CI) fails if another one is introduced under `src/`.
 
-**Empty-module guard:** `npm run check:no-empty-modules` (CI) fails on any tracked `src/**/*.{ts,tsx}` that is zero bytes or has no `export`. Known-empty files are listed in `scripts/empty-modules-allowlist.json` (pending issues #61–#65 and sibling restorations); the list must shrink to zero.
+**Empty-module guard:** `npm run check:no-empty-modules` (CI) fails on any tracked `src/**/*.{ts,tsx}` that is zero bytes or has no `export`. Known-empty files are listed, each with a `reason`, in `scripts/empty-modules-allowlist.json` (pending issues #61–#65 and sibling restorations); the list must shrink to zero.
 
 ## CSP `style-src 'unsafe-inline'` follow-up (2026-10-22)
 
