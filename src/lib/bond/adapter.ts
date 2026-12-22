@@ -1,13 +1,27 @@
 import { apiFetch } from "@/lib/api";
 import { applyBondOperation } from "./state";
 import { bondFeatureMode, type BondFeatureMode } from "./flag";
-import type { BondAdapter, BondOperationKind, BondState, BuiltBondOperation } from "./types";
+import type { BondAdapter, BondLookupResult, BondOperationKind, BondState, BuiltBondOperation } from "./types";
 
 const enc = encodeURIComponent;
 
+function isNotFound(err: unknown): boolean {
+  return typeof err === "object" && err !== null && "status" in err && err.status === 404;
+}
+
+async function fetchBond(address: string): Promise<BondLookupResult> {
+  try {
+    return { status: "found", bond: await apiFetch<BondState>(`/solvers/${enc(address)}/bond`) };
+  } catch (err) {
+    // The API answers 404 for an address that is not a registered solver.
+    if (isNotFound(err)) return { status: "none" };
+    return { status: "error", reason: err instanceof Error ? err.message : "Bond lookup failed." };
+  }
+}
+
 export const httpBondAdapter: BondAdapter = {
   requiresSignature: true,
-  getBond: (address) => apiFetch<BondState>(`/solvers/${enc(address)}/bond`),
+  getBond: fetchBond,
   build: (address, kind, amount) =>
     apiFetch<BuiltBondOperation>(`/solvers/${enc(address)}/bond/${kind === "top-up" ? "top-ups" : "withdrawals"}`, {
       method: "POST",
@@ -46,7 +60,7 @@ function mockState(address: string): BondState {
 
 export const mockBondAdapter: BondAdapter = {
   requiresSignature: false,
-  getBond: async (address) => mockState(address),
+  getBond: async (address) => ({ status: "found", bond: mockState(address) }),
   build: async (_address, kind, amount) => {
     const operationId = `op-${mockOps.size + 1}`;
     mockOps.set(operationId, { kind, amount });

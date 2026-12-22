@@ -43,7 +43,6 @@ function useBondDisplay(bond: BondState | null | undefined) {
         ["bond.stat.minimum", bond.minimumBond],
       ] as const,
       status: thresholdStatus(bond),
-      cooldownMinutes: Math.ceil(bond.cooldownSeconds / 60),
       pending: bond.pendingWithdrawals,
     };
   }, [bond]);
@@ -156,7 +155,11 @@ export default function BondManagePageClient() {
               {t("commands.wallet.connect")}
             </button>
           </div>
-        ) : loadError ? (
+        ) : manager.lookup?.status === "none" ? (
+          <p role="status" className="card p-6 text-sm text-vx-muted">
+            {t("bond.none")}
+          </p>
+        ) : manager.loadError && !bond ? (
           <div role="alert" className="card p-6 text-sm space-y-3">
             <p className="text-vx-text">{t("bond.loadError")}</p>
             <button
@@ -229,14 +232,12 @@ export default function BondManagePageClient() {
               <AmountForm
                 kind="top-up"
                 bond={bond}
-                cooldownMinutes={display.cooldownMinutes}
                 busy={busy || networkMismatch}
                 onSubmit={manager.topUp}
               />
               <AmountForm
                 kind="withdrawal"
                 bond={bond}
-                cooldownMinutes={display.cooldownMinutes}
                 busy={busy || networkMismatch}
                 onSubmit={manager.requestWithdrawal}
               />
