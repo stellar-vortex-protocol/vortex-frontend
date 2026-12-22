@@ -1,5 +1,14 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { checkEnv, parseDotenvNames, parseReadmeEnvTable } from "./check-env-vars.mjs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  checkEnv,
+  checkEnvValues,
+  parseDotenvNames,
+  parseReadmeEnvTable,
+  resolveEnvSources,
+} from "./check-env-vars.mjs";
 import { ENV_SCHEMA } from "../src/lib/env-schema.mjs";
 
 // Helper function to check if URL is localhost
@@ -181,5 +190,49 @@ describe("checkEnv (schema-driven checks)", () => {
     expect(parseDotenvNames("# c\nA=1  # x\n\nB=\n")).toEqual(["A", "B"]);
     expect(parseReadmeEnvTable("no table")).toBeNull();
     expect(parseReadmeEnvTable(readme)).toEqual(names);
+  });
+});
+
+describe("env value sources", () => {
+  let rootDir;
+  beforeEach(() => {
+    rootDir = mkdtempSync(join(tmpdir(), "check-env-"));
+  });
+  afterEach(() => {
+    rmSync(rootDir, { recursive: true, force: true });
+  });
+  const write = (file, text) => writeFileSync(join(rootDir, file), text);
+  const check = (env = {}, production = false) =>
+    checkEnvValues(resolveEnvSources({ rootDir, env, production }), { production });
+
+  it("names the file an invalid value was read from", () => {
+    write(".env.local", "NEXT_PUBLIC_NETWORK=mainet\n");
+    const errors = check();
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatch(/^\.env\.local: NEXT_PUBLIC_NETWORK must be one of/);
+  });
+
+  it("follows Next.js precedence between files", () => {
+    write(".env", "NEXT_PUBLIC_NETWORK=bad-base\n");
+    write(".env.local", "NEXT_PUBLIC_NETWORK=testnet\n");
+    expect(check()).toEqual([]);
+    write(".env.production.local", "NEXT_PUBLIC_NETWORK=bad-prod\n");
+    expect(check()).toEqual([]);
+    expect(check({}, true)[0]).toMatch(/^\.env\.production\.local: /);
+  });
+
+  it("names the process environment when it overrides a file", () => {
+    write(".env.local", "NEXT_PUBLIC_NETWORK=testnet\n");
+    expect(check({ NEXT_PUBLIC_NETWORK: "nope" })[0]).toMatch(/^process environment: NEXT_PUBLIC_NETWORK /);
+  });
+
+  it("accepts quoted values, and unset or empty variables", () => {
+    write(".env.local", 'NEXT_PUBLIC_NETWORK="testnet" # comment\nNEXT_PUBLIC_WS_URL=\n');
+    expect(check()).toEqual([]);
+  });
+
+  it("leaves $VAR references for Next.js to expand", () => {
+    write(".env.local", "NEXT_PUBLIC_API_URL=$HOST_URL\n");
+    expect(check()).toEqual([]);
   });
 });

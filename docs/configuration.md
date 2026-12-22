@@ -60,6 +60,18 @@ It validates that every variable the schema defines is present and well-formed,
 that `.env.example` and the README table list exactly the schema's variables,
 and that the environment's manifest is satisfied.
 
+An invalid value is reported with the file it was read from, so you can tell
+`.env.local` apart from another dotenv file:
+
+```
+✖ .env.local: NEXT_PUBLIC_NETWORK must be one of testnet | futurenet | mainnet (got "mainet")
+```
+
+Files are read in Next.js order: `.env.<mode>.local`, `.env.local`,
+`.env.<mode>`, then `.env`, where `<mode>` is `production` when
+`NODE_ENV=production` and `development` otherwise. A variable already set in the
+shell or CI wins over all of them and is reported as `process environment`.
+
 When the check fails, compare your `.env.local` against `.env.example` (the
 canonical list of variable names and example values) and fix any missing or
 misspelled entries. Don't duplicate the full variable list here — `.env.example`
