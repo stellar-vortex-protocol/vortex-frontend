@@ -366,7 +366,6 @@ export function DataTable<T>({
         aria-labelledby={labelledBy}
         aria-rowcount={totalRows}
         className={className}
-        onKeyDown={nav.onKeyDown}
       >
         {caption ? <caption id={captionId}>{caption}</caption> : null}
         <thead>
@@ -411,7 +410,9 @@ export function DataTable<T>({
             })}
           </tr>
         </thead>
-        <tbody>
+        {/* Scoped to the body: on <table> it would also catch Enter/Space from the
+            header sort buttons and preventDefault() their native activation. */}
+        <tbody onKeyDown={nav.onKeyDown}>
           {rows.map((row, rowIndex) => {
             const rowKey = getRowKey(row, rowStartIndex + rowIndex);
             const selected = selectable && selectedKeys?.has(rowKey);
