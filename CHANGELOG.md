@@ -10,6 +10,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 - Initial changelog entry
 
+### Fixed
+
+- Malformed Horizon responses now report the request URL and parse error.
+- The solver onboarding checklist shows why the registration check failed.
+- Proposal draft autosave caps retries and tells the user when a draft cannot be saved.
+- `check:merge-debris` fails when a path cannot be read.
+
 ## [0.1.0] — 2025-07-30
 
 ### Added

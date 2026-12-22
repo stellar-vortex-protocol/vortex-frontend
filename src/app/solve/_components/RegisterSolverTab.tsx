@@ -36,7 +36,7 @@ const INPUT_CLASS =
 export function RegisterSolverTab() {
   const { t } = useTranslation();
   const form = useRegistrationForm();
-  const { solvers } = useSolvers();
+  const { solvers, error: solversError } = useSolvers();
   const registration = useSolverRegistration();
   const networkMismatch = useWalletStore((s) => s.networkMismatch);
 
@@ -62,7 +62,8 @@ export function RegisterSolverTab() {
 
   return (
     <div className="max-w-xl space-y-6">
-      <SolverOnboardingChecklist alreadyRegistered={alreadyRegistered} />
+      {/* Registration (a posted bond) is read from the solver list, so a failed lookup is a failed bond check. */}
+      <SolverOnboardingChecklist alreadyRegistered={alreadyRegistered} stepErrors={{ bond: solversError }} />
 
       <div className="card p-4 sm:p-6 space-y-4 sm:space-y-5">
         <div>

@@ -53,6 +53,13 @@ export const STORAGE_KEYS = {
     retentionMs: DAY,
     owner: "src/hooks/useLocalStorageDraft.ts",
   },
+  governanceProposalDraft: {
+    key: "vortex:governance-proposal-draft",
+    purpose: "privacy.purpose.draft",
+    sensitivity: "personal",
+    retentionMs: DAY,
+    owner: "src/hooks/useLocalStorageDraft.ts",
+  },
   intentNotes: {
     key: "vortex:intent-notes:",
     prefix: true,
@@ -159,15 +166,37 @@ function safeRemove(store: Storage | null, key: string): void {
   }
 }
 
-function safeSet(store: Storage | null, key: string, value: string): boolean {
-  if (!store) return false;
+/**
+ * Why a write failed. `quota`, `unavailable` and `invalid` (value cannot be
+ * serialised) fail the same way every time; only `unknown` may be transient.
+ */
+export type StorageWriteError = "quota" | "unavailable" | "invalid" | "unknown";
+export type StorageWriteResult = { ok: true } | { ok: false; reason: StorageWriteError };
+
+export function isTransientWriteError(reason: StorageWriteError): boolean {
+  return reason === "unknown";
+}
+
+function classifyWriteError(err: unknown): StorageWriteError {
+  const name = (err as { name?: unknown } | null)?.name;
+  if (name === "QuotaExceededError" || name === "NS_ERROR_DOM_QUOTA_REACHED") return "quota";
+  if (name === "SecurityError") return "unavailable";
+  return "unknown";
+}
+
+function tryWrite(store: Storage | null, key: string, value: string): StorageWriteResult {
+  if (!store) return { ok: false, reason: "unavailable" };
   try {
     store.setItem(key, value);
-    return true;
+    return { ok: true };
   } catch (err) {
     secureLogger.warn("Storage write failed (quota or unavailable)", { key, err });
-    return false;
+    return { ok: false, reason: classifyWriteError(err) };
   }
+}
+
+function safeSet(store: Storage | null, key: string, value: string): boolean {
+  return tryWrite(store, key, value).ok;
 }
 
 // ── Private mode ─────────────────────────────────────────────────────────────
@@ -233,10 +262,14 @@ export const storage = {
     return safeGet(backendFor(key), key);
   },
   setItem(key: string, value: string): boolean {
+    return this.trySetItem(key, value).ok;
+  },
+  /** Like `setItem`, but reports why a write failed so callers can decide whether to retry. */
+  trySetItem(key: string, value: string): StorageWriteResult {
     ensureInitialized();
-    const ok = safeSet(backendFor(key), key, value);
-    if (ok && key !== STORAGE_KEYS.meta.key) writeMeta((m) => void (m[key] = Date.now()));
-    return ok;
+    const result = tryWrite(backendFor(key), key, value);
+    if (result.ok && key !== STORAGE_KEYS.meta.key) writeMeta((m) => void (m[key] = Date.now()));
+    return result;
   },
   removeItem(key: string): void {
     safeRemove(getBackend("local"), key);
@@ -254,6 +287,16 @@ export const storage = {
   },
   setJSON(key: string, value: unknown): boolean {
     return this.setItem(key, JSON.stringify(value));
+  },
+  /** Like `setJSON`, but reports why a write failed; a value that cannot be serialised is `invalid`. */
+  trySetJSON(key: string, value: unknown): StorageWriteResult {
+    let raw: string | undefined;
+    try {
+      raw = JSON.stringify(value);
+    } catch {
+      // Circular or otherwise unserialisable; reported below.
+    }
+    return raw === undefined ? { ok: false, reason: "invalid" } : this.trySetItem(key, raw);
   },
 };
 

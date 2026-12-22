@@ -3,6 +3,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { useLocalStorageDraft } from "@/hooks/useLocalStorageDraft";
 import type { GovernanceProposal } from "@/lib/governanceStore";
+import type { MessageKey } from "@/lib/i18n";
+import { useTranslation } from "@/lib/i18n/I18nProvider";
+import { STORAGE_KEYS, type StorageWriteError } from "@/lib/storage";
 import { sanitizeText } from "@/lib/textSafety";
 import { ProposalPreviewCard } from "../ProposalPreviewCard";
 
@@ -24,9 +27,17 @@ const EMPTY_DRAFT: Draft = {
   proposedBond: "",
 };
 
+const SAVE_ERROR_KEYS: Record<StorageWriteError, MessageKey> = {
+  quota: "governance.draft.saveError.quota",
+  unavailable: "governance.draft.saveError.unavailable",
+  invalid: "governance.draft.saveError.invalid",
+  unknown: "governance.draft.saveError.unknown",
+};
+
 export function ProposalDraftClient() {
-  const [savedDraft, saveDraft, clearDraft] = useLocalStorageDraft<Draft>(
-    "vortex:governance-proposal-draft",
+  const { t } = useTranslation();
+  const [savedDraft, saveDraft, clearDraft, saveError] = useLocalStorageDraft<Draft>(
+    STORAGE_KEYS.governanceProposalDraft.key,
     null,
   );
   const [draft, setDraft] = useState<Draft>(savedDraft ?? EMPTY_DRAFT);
@@ -64,6 +75,10 @@ export function ProposalDraftClient() {
     setPreviewing(false);
   }
 
+  const saveErrorMessage = saveError && (
+    <p role="alert" className="text-xs text-red-400">{t(SAVE_ERROR_KEYS[saveError])}</p>
+  );
+
   if (previewing) {
     return (
       <div className="space-y-5">
@@ -77,8 +92,9 @@ export function ProposalDraftClient() {
           </button>
         </div>
         <p role="status" className="text-xs text-vx-muted">
-          On-chain proposal submission is not available yet. Your draft remains saved on this device.
+          On-chain proposal submission is not available yet.{!saveError && " Your draft remains saved on this device."}
         </p>
+        {saveErrorMessage}
       </div>
     );
   }
@@ -107,6 +123,7 @@ export function ProposalDraftClient() {
           <label className="space-y-2 text-sm text-vx-text"><span>Proposed bond (USD)</span><input type="number" min="0" required value={draft.proposedBond} onChange={(event) => update("proposedBond", event.target.value)} className="w-full rounded-lg border border-vx-border bg-vx-surface px-3 py-2" /></label>
         </div>
       )}
+      {saveErrorMessage}
       <div className="flex flex-wrap gap-3">
         <button type="submit" disabled={!valid} className="rounded-lg bg-vx-sage px-4 py-2 text-sm font-semibold text-vx-ink disabled:opacity-50">Preview proposal</button>
         <button type="button" className="rounded-lg border border-vx-border px-4 py-2 text-sm text-vx-muted" onClick={() => { setDraft(EMPTY_DRAFT); clearDraft(); }}>Clear draft</button>

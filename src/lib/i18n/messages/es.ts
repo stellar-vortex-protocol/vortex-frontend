@@ -109,4 +109,9 @@ export const es: Record<keyof typeof en, string> = {
   "governance.quorum.passing": "Aprobando",
   "governance.quorum.failing": "No aprueba",
   "governance.quorum.abstain": "Votos en abstención",
+  "solve.onboarding.checkFailed": "No se pudo comprobar este paso: {reason}",
+  "governance.draft.saveError.quota": "Borrador no guardado: el almacenamiento del navegador está lleno. Borra algunos datos guardados y edita el borrador para reintentarlo.",
+  "governance.draft.saveError.unavailable": "Borrador no guardado: el almacenamiento del navegador no está disponible.",
+  "governance.draft.saveError.invalid": "Borrador no guardado: su contenido no se puede almacenar.",
+  "governance.draft.saveError.unknown": "Borrador no guardado tras varios intentos. Edita el borrador para reintentarlo.",
 };

@@ -31,6 +31,19 @@ storage.set(STORAGE_KEYS.selectedWallet, walletId);
 const walletId = storage.get<string>(STORAGE_KEYS.selectedWallet);
 ```
 
+### Write errors
+
+The facade never throws. `setItem` / `setJSON` return `false` on failure; `trySetItem` / `trySetJSON` also return a `reason`:
+
+| Reason | Cause | Retry? |
+| --- | --- | --- |
+| `quota` | Browser storage is full | No |
+| `unavailable` | Storage is blocked or missing | No |
+| `invalid` | The value cannot be serialised | No |
+| `unknown` | Any other failure | Yes, with a cap |
+
+`useLocalStorageDraft` follows this contract: it makes at most three attempts for `unknown`, one for everything else, then exposes the reason as `saveError`.
+
 ### What fails lint
 
 ```ts
