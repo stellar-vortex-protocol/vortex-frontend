@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
+import { usePathname } from "next/navigation";
 import { secureLogger } from "@/lib/secureLogging";
 import Link from "next/link";
 import { Nav } from "@/components/Nav";
@@ -14,10 +15,19 @@ interface ErrorPageProps {
 
 export default function Error({ error, reset }: ErrorPageProps) {
   const { t } = useTranslation();
+  const pathname = usePathname();
+  const loggedError = useRef<Error | null>(null);
+
   useEffect(() => {
-    // Log to an error reporting service in production.
-    secureLogger.error("Route error boundary caught an error", error);
-  }, [error]);
+    // One line per error, even if the effect re-runs (Strict Mode, path change).
+    if (loggedError.current === error) return;
+    loggedError.current = error;
+    secureLogger.error("Route error boundary caught an error", {
+      pathname,
+      digest: error.digest,
+      error,
+    });
+  }, [error, pathname]);
 
   return (
     <div className="min-h-screen">
@@ -31,10 +41,13 @@ export default function Error({ error, reset }: ErrorPageProps) {
         <h1 className="text-3xl font-bold text-vx-text mb-3">
           {t("errorPage.root.title")}
         </h1>
-        <p className="text-vx-muted text-sm mb-8">
-          {error.message
-            ? error.message
-            : t("errorPage.root.message")}
+        <p className="text-vx-muted text-sm mb-4">
+          {t("errorPage.root.message")}
+        </p>
+        <p className="text-vx-muted text-xs font-mono break-all mb-8">
+          {error.digest
+            ? t("errorPage.root.reference", { digest: error.digest, path: pathname })
+            : t("errorPage.root.referencePath", { path: pathname })}
         </p>
 
         <div className="flex items-center justify-center gap-4">
@@ -42,7 +55,7 @@ export default function Error({ error, reset }: ErrorPageProps) {
             type="button"
             onClick={reset}
             className="text-sm px-4 py-2 rounded-lg bg-vx-sage text-vx-ink font-semibold
-                       hover:brightness-110 transition-all"
+                        hover:brightness-110 transition-all"
           >
             {t("common.tryAgain")}
           </button>

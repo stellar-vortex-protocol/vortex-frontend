@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer } from "react";
 import { useLocalStorageDraft } from "@/hooks/useLocalStorageDraft";
-import { isValidStellarAddress } from "@/lib/chain/stellarAddress";
+import { isValidStellarAddress } from "@/lib/stellarAddress";
 import { useTranslation } from "@/lib/i18n/I18nProvider";
 import { useWalletStore } from "@/store/wallet";
 
@@ -86,7 +86,7 @@ export function useRegistrationForm() {
   const submit = useCallback((): RegistrationSubmitResult => {
     // Mark submitted so field-level errors surface in the UI, then report the outcome.
     dispatch({ type: "submit" });
-    const validAddress = Boolean(address) && isValidStellarPublicKey(address);
+    const validAddress = Boolean(address) && isValidStellarAddress(address);
     const validBond = Boolean(bond) && Number.isFinite(bondNum) && bondNum >= MIN_BOND_USDC;
     if (!validAddress || !validBond) {
       return {

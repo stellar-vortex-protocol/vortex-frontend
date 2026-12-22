@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import Link from "next/link";
+import { Input } from "@/components/ui/Input";
 import { SubmissionStepper, type SubmissionStatus } from "@/components/SubmissionStepper";
 import { useSolverRegistration } from "@/hooks/useSolverRegistration";
 import { useSolverVerification } from "@/hooks/useSolverVerification";
@@ -131,30 +132,24 @@ function EligibilityStep({
   );
 }
 
-const inputClass =
-  "w-full bg-vx-surface border border-vx-border rounded-lg px-3 py-2.5 text-sm text-vx-text placeholder-vx-dim/60 focus:outline-none focus:ring-2 focus:ring-vx-sage focus:border-vx-sage/50 transition-colors";
-
 /**
  * #888: when a field has an error it must point at it with `aria-describedby`,
- * not only at its help text. `role="alert"` announces the message as it
- * appears; the association is what a screen reader reads back when the field
- * is focused again afterwards, which is the part that was missing.
+ * not only at its help text. The shared `Input` renders the message, announces
+ * it and links it; `aria-describedby` here only adds the help text.
  */
 function VerifyStep({ state, walletAddress, error, onChange }: { state: WizardState; walletAddress: string | null; error: string | null; onChange: (v: string) => void }) {
   const { t } = useTranslation();
-  const showError = Boolean(state.address && error);
   return (
     <div className="space-y-3">
       <label htmlFor="solver-address" className="eyebrow block text-xs">{t("solve.register.addressLabel")}</label>
-      <input
+      <Input
         id="solver-address"
         type="text"
         value={state.address}
         onChange={(e) => onChange(e.target.value)}
         placeholder={t("solve.register.addressPlaceholder")}
-        aria-invalid={Boolean(state.address && error)}
-        aria-describedby={showError ? "solver-address-error solver-address-help" : "solver-address-help"}
-        className={inputClass}
+        error={error ?? undefined}
+        aria-describedby="solver-address-help"
       />
       <p id="solver-address-help" className="text-[11px] text-vx-muted">{t("solve.wizard.verifyHelp")}</p>
       {walletAddress && state.address !== walletAddress && (
@@ -162,32 +157,28 @@ function VerifyStep({ state, walletAddress, error, onChange }: { state: WizardSt
           {t("solve.wizard.useConnected")}
         </button>
       )}
-      {showError && <p id="solver-address-error" role="alert" className="text-xs text-red-400">{error}</p>}
     </div>
   );
 }
 
 function BondStep({ state, error, onChange }: { state: WizardState; error: string | null; onChange: (v: string) => void }) {
   const { t } = useTranslation();
-  const showError = Boolean(state.bond && error);
   const min = minBondUnits();
   const units = parseAmount(state.bond);
   return (
     <div className="space-y-4">
       <div>
         <label htmlFor="solver-bond" className="eyebrow block mb-2 text-xs">{t("solve.register.bondLabel")}</label>
-        <input
+        <Input
           id="solver-bond"
           type="text"
           inputMode="decimal"
           value={state.bond}
           onChange={(e) => onChange(e.target.value)}
           placeholder={t("solve.register.bondPlaceholder")}
-          aria-invalid={Boolean(state.bond && error)}
-          aria-describedby={showError ? "solver-bond-error solver-bond-calc" : "solver-bond-calc"}
-          className={inputClass}
+          error={error ?? undefined}
+          aria-describedby="solver-bond-calc"
         />
-        {showError && <p id="solver-bond-error" role="alert" className="text-xs text-red-400 mt-1.5">{error}</p>}
       </div>
       <div role="group" aria-label={t("solve.wizard.suggested")} className="flex flex-wrap gap-2">
         {suggestedBonds(min).map((amount) => (
@@ -203,7 +194,7 @@ function BondStep({ state, error, onChange }: { state: WizardState; error: strin
         ))}
       </div>
       <p id="solver-bond-calc" className="text-[11px] text-vx-muted">
-        {t("solve.wizard.bondCalc", { min: formatAmount(min), units: formatAmount(units) })}
+        {t("solve.wizard.bondCalc", { min: formatAmount(min), units: units === null ? "—" : formatAmount(units) })}
       </p>
     </div>
   );
@@ -228,34 +219,46 @@ function ReviewStep({ state }: { state: WizardState }) {
 export function RegistrationWizard() {
   const { t } = useTranslation();
   const [state, dispatch] = useReducer(wizardReducer, INITIAL_WIZARD_STATE);
-  const [error, setError] = useState<string | null>(null);
+  const [showErrors, setShowErrors] = useState(false);
+  const isConnected = useWalletStore((s) => s.isConnected);
   const walletAddress = useWalletStore((s) => s.address);
-  const funded = useAccountFunded(walletAddress);
-  const eligibility = useMemo(
-    () => evaluateEligibility({ walletAddress, funded: funded.funded }),
-    [walletAddress, funded.funded],
-  );
+  const networkMismatch = useWalletStore((s) => s.networkMismatch);
+  const { isLoading: solversLoading, error: solversError, verifySolver } = useSolverVerification();
+  const funded = useAccountFunded(isConnected ? walletAddress : null);
+  const minBond = minBondUnits();
+  const eligibility = evaluateEligibility({
+    isConnected,
+    walletAddress,
+    networkMismatch,
+    solversLoaded: !solversLoading && !solversError,
+    isRegistered: verifySolver(walletAddress).isVerified,
+    funded: funded.funded,
+  });
+  const ctx: WizardContext = {
+    eligibility,
+    walletAddress,
+    isRegistered: verifySolver(state.address).isVerified,
+    minBond,
+  };
+  // Derived, so a message shown after a rejected "next" clears once the field is fixed.
+  const errorKey = validateStep(state.step, state, ctx);
+  const error = showErrors && errorKey ? t(errorKey, { minBond: formatAmount(minBond) }) : null;
 
   const stepIndex = WIZARD_STEPS.indexOf(state.step);
   const stepLabel = t(`solve.wizard.step.${state.step}.title` as MessageKey);
 
   const goTo = useCallback((step: WizardStep) => {
-    setError(null);
+    setShowErrors(false);
     dispatch({ type: "goto", step });
   }, []);
 
-  const next = useCallback(() => {
-    const result = validateStep(state.step, state);
-    if (!result.ok) {
-      setError(result.error);
-      return;
-    }
-    setError(null);
-    dispatch({ type: "next" });
-  }, [state]);
+  const next = () => {
+    setShowErrors(errorKey !== null);
+    if (errorKey === null) dispatch({ type: "next", ctx });
+  };
 
   const back = useCallback(() => {
-    setError(null);
+    setShowErrors(false);
     dispatch({ type: "back" });
   }, []);
 
@@ -305,19 +308,22 @@ export function RegistrationWizard() {
             onCancelFunded={funded.cancel}
           />
         )}
+        {state.step === "eligibility" && error && (
+          <p role="alert" className="text-sm text-vx-rose">{error}</p>
+        )}
         {state.step === "verify" && (
           <VerifyStep
             state={state}
             walletAddress={walletAddress}
             error={error}
-            onChange={(v) => dispatch({ type: "set", field: "address", value: v })}
+            onChange={(v) => dispatch({ type: "setAddress", value: v })}
           />
         )}
         {state.step === "bond" && (
           <BondStep
             state={state}
             error={error}
-            onChange={(v) => dispatch({ type: "set", field: "bond", value: v })}
+            onChange={(v) => dispatch({ type: "setBond", value: v })}
           />
         )}
         {state.step === "review" && <ReviewStep state={state} />}

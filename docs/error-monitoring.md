@@ -24,6 +24,18 @@ do not send errors to an external reporting service; there is no third-party
 error-tracking integration in these files. If you add one, update this page and
 the boundary files together.
 
+The root boundary (`src/app/error.tsx`) never shows `error.message` or the
+stack. Instead it shows a reference line with the current path and, when Next.js
+provides one, the error `digest`. The digest shown on screen matches the
+`digest` in the server log entry for the same error, so a user report can be
+traced to its log line. Errors thrown only in the browser have no digest; the
+line then shows the path alone.
+
+It also logs each error once in the browser console through
+`secureLogger.error`, as `Route error boundary caught an error` followed by JSON
+with `pathname`, `digest` and `error`. Redaction applies to the path as well, so
+a Stellar address in it is logged as `[REDACTED]`.
+
 ## Transaction error taxonomy
 
 Transaction flows classify failures with `classifyFlowError` in
