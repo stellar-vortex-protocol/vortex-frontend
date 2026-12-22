@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocalStorageDraft } from "@/hooks/useLocalStorageDraft";
 import type { GovernanceProposal } from "@/lib/governanceStore";
 import { sanitizeText } from "@/lib/textSafety";
@@ -31,8 +31,34 @@ export function ProposalDraftClient() {
   );
   const [draft, setDraft] = useState<Draft>(savedDraft ?? EMPTY_DRAFT);
   const [previewing, setPreviewing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const saveAttempt = useRef(0);
 
-  useEffect(() => saveDraft(draft), [draft, saveDraft]);
+  const persistDraft = useCallback(
+    async (value: Draft) => {
+      const attempt = ++saveAttempt.current;
+      setSaving(true);
+      setSaveError(null);
+      setSaved(false);
+      try {
+        await saveDraft(value);
+        if (attempt !== saveAttempt.current) return;
+        setSaved(true);
+      } catch {
+        if (attempt !== saveAttempt.current) return;
+        setSaveError("We couldn't save your draft on this device. Your text is still here — try saving again.");
+      } finally {
+        if (attempt === saveAttempt.current) setSaving(false);
+      }
+    },
+    [saveDraft],
+  );
+
+  useEffect(() => {
+    void persistDraft(draft);
+  }, [draft, persistDraft]);
 
   const proposal = useMemo<GovernanceProposal>(() => {
     const now = new Date();
@@ -77,7 +103,10 @@ export function ProposalDraftClient() {
           </button>
         </div>
         <p role="status" className="text-xs text-vx-muted">
-          On-chain proposal submission is not available yet. Your draft remains saved on this device.
+          On-chain proposal submission is not available yet.{" "}
+          {saveError
+            ? "Your draft could not be saved on this device."
+            : "Your draft remains saved on this device."}
         </p>
       </div>
     );
@@ -111,6 +140,20 @@ export function ProposalDraftClient() {
         <button type="submit" disabled={!valid} className="rounded-lg bg-vx-sage px-4 py-2 text-sm font-semibold text-vx-ink disabled:opacity-50">Preview proposal</button>
         <button type="button" className="rounded-lg border border-vx-border px-4 py-2 text-sm text-vx-muted" onClick={() => { setDraft(EMPTY_DRAFT); clearDraft(); }}>Clear draft</button>
       </div>
+      {saveError ? (
+        <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-vx-border px-3 py-2 text-xs text-vx-text">
+          <span>{saveError}</span>
+          <button
+            type="button"
+            className="rounded-lg border border-vx-border px-3 py-1 text-xs font-semibold text-vx-text"
+            onClick={() => void persistDraft(draft)}
+          >
+            Retry save
+          </button>
+        </div>
+      ) : saved && !saving ? (
+        <p role="status" className="text-xs text-vx-muted">Draft saved on this device.</p>
+      ) : null}
     </form>
   );
 }
