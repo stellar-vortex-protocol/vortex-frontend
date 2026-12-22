@@ -33,12 +33,25 @@ for the row it belongs to. When provided, `rowKey` is used for React keys so
 selection and sorting follow the row when data reorders. Callers that omit
 `rowKey` still render, falling back to the array index as the key.
 
+Sortable headers render a `<button>` inside a `<th>` that carries `aria-sort`
+(`ascending`, `descending` or `none`); the arrow glyph is `aria-hidden`. The grid
+keyboard model is bound to `<tbody>` only, so Enter and Space on a header button
+trigger its native click. Non-sortable headers get neither `aria-sort` nor a tab
+stop.
+
 ```tsx
 const columns: DataTableColumn<Request>[] = [
   { header: 'ID', rowKey: (row) => row.id, cell: (row) => row.id },
   { header: 'Title', cell: (row) => row.title },
 ];
 ```
+
+## RouteAnnouncer (`src/components/RouteAnnouncer.tsx`)
+
+Mounted once in the root layout, inside `AnnouncerProvider`. When the pathname
+changes it moves focus to `#main-content` and announces the new `document.title`
+in the shared polite live region. The initial load and query-string-only updates
+are ignored, so pages need no code of their own beyond setting a `title`.
 
 ## Charts (`src/components/charts/*`)
 
