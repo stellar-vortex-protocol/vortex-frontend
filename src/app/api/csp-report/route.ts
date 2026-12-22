@@ -12,6 +12,19 @@ function redact(value: unknown): string | undefined {
   return value.split(/[?#]/)[0]!.slice(0, FIELD_MAX);
 }
 
+type RejectReason =
+  | "unreadable-body"
+  | "too-large"
+  | "invalid-json"
+  | "empty-report"
+  | "invalid-shape"
+  | "missing-field";
+
+/** Records why a payload was dropped. Never pass the report body itself. */
+function logRejected(reason: RejectReason, documentUri?: string) {
+  secureLogger.warn("CSP report rejected", documentUri ? { reason, documentUri } : { reason });
+}
+
 function pick(report: unknown) {
   if (typeof report !== "object" || report === null) return null;
   const r = report as Record<string, unknown>;
@@ -24,21 +37,37 @@ function pick(report: unknown) {
   };
 }
 
+function handleReports(text: string) {
+  if (text.length > MAX_BODY_BYTES) return logRejected("too-large");
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return logRejected("invalid-json");
+  }
+
+  const wrapped = (parsed as Record<string, unknown> | null)?.["csp-report"];
+  // Legacy: { "csp-report": {...} }; Reporting API: array of reports.
+  const reports = Array.isArray(parsed) ? parsed : [wrapped ?? parsed];
+  if (reports.length === 0) return logRejected("empty-report");
+
+  for (const report of reports.slice(0, 10)) {
+    const fields = pick(report);
+    if (!fields) logRejected("invalid-shape");
+    else if (!fields.violatedDirective) logRejected("missing-field", fields.documentUri);
+    else secureLogger.warn("CSP violation", fields);
+  }
+}
+
 /** POST /api/csp-report — collects CSP violation reports. Always answers 204. */
 export async function POST(request: Request) {
+  let text: string | null = null;
   try {
-    const text = await request.text();
-    if (text.length > MAX_BODY_BYTES) return new Response(null, { status: 204 });
-    const parsed: unknown = JSON.parse(text);
-    const wrapped = (parsed as Record<string, unknown> | null)?.["csp-report"];
-    // Legacy: { "csp-report": {...} }; Reporting API: array of reports.
-    const reports = Array.isArray(parsed) ? parsed : [wrapped ?? parsed];
-    for (const report of reports.slice(0, 10)) {
-      const fields = pick(report);
-      if (fields) secureLogger.warn("CSP violation", fields);
-    }
+    text = await request.text();
   } catch {
-    // Untrusted browser input: ignore anything malformed.
+    logRejected("unreadable-body");
   }
+  if (text !== null) handleReports(text);
   return new Response(null, { status: 204 });
 }
