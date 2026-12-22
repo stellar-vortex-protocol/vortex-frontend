@@ -40,3 +40,35 @@ Transaction flows classify failures with `classifyFlowError` in
 `FLOW_ERROR_GUIDANCE_KEY` and `FLOW_ERROR_GUIDANCE` provide the one-line
 user-facing guidance for each kind (`generic` has none). The raw error message
 is always preserved alongside the kind so no backend detail is lost.
+
+## CSP violation reports
+
+[`src/app/api/csp-report/route.ts`](../src/app/api/csp-report/route.ts) handles
+`POST /api/csp-report`, which receives Content-Security-Policy violation
+reports from browsers.
+
+**When reports are sent.** Only when `CSP_REPORT_ONLY=true`. In that mode
+[`middleware.ts`](../middleware.ts) sends `Content-Security-Policy-Report-Only`
+with `report-uri /api/csp-report`. The enforcing header it sends otherwise has
+no `report-uri`, and neither does the static `Content-Security-Policy` header in
+[`next.config.mjs`](../next.config.mjs), so violations of those are not reported.
+
+**What the route accepts.** A JSON body in either format:
+
+- Legacy `report-uri` format, `{ "csp-report": { ... } }`, which browsers send
+  as `application/csp-report`.
+- Reporting API format, an array of `{ "type": "csp-violation", "body": { ... } }`,
+  which browsers send as `application/reports+json`. Only the first 10 entries
+  are processed.
+
+The route does not check the `Content-Type` header; it parses any body as JSON.
+
+**Where reports go.** Each report is written to the server log with
+`secureLogger.warn("CSP violation", ...)`. Only the violated directive, blocked
+URI and document URI are logged, with query strings and fragments removed and
+each value cut to 200 characters. The route does not store reports, forward them
+to another service or raise alerts.
+
+**Responses.** Every `POST` gets an empty `204`. Malformed JSON and bodies longer
+than 8192 characters are dropped without being logged, so a `204` does not mean
+that a report was recorded.
