@@ -1,5 +1,8 @@
 import useSWR from "swr";
-import { fetcher } from "@/lib/api";
+import { endpoint } from "@/lib/api";
+import { openIntentListSchema } from "@/lib/schemas";
+
+const fetcher = endpoint(openIntentListSchema);
 import type { OpenIntent } from "@/lib/types";
 
 // Open intents are NOT covered by a WebSocket subscription (the WS feed is

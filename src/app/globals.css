@@ -3,40 +3,261 @@
 @tailwind utilities;
 
 @layer base {
-  * { box-sizing: border-box; }
+  * {
+    box-sizing: border-box;
+  }
 
+  /* ── Font stacks ─────────────────────────────────────────────────────────── */
   :root {
     --font-geist-sans: "Inter", system-ui, sans-serif;
     --font-geist-mono: "JetBrains Mono", ui-monospace, monospace;
   }
 
-  html { -webkit-font-smoothing: antialiased; }
-
-  body {
-    background: #080C14;
-    background-image:
-      radial-gradient(ellipse 80% 60% at 50% -20%, rgba(76,235,168,0.06) 0%, transparent 70%),
-      radial-gradient(ellipse 60% 40% at 80% 80%, rgba(167,139,250,0.04) 0%, transparent 60%);
-    background-attachment: fixed;
-    min-height: 100vh;
+  html {
+    -webkit-font-smoothing: antialiased;
   }
 
+  /* ── Dark theme (default) ───────────────────────────────────────────────── */
+  /*
+   * The :root block defines the dark-mode palette.  The light-mode overrides
+   * below flip every variable to its light counterpart.  Because Tailwind
+   * resolves all vx-* color tokens to var(--vx-*), every component in the
+   * tree automatically adapts without any className changes.
+   *
+   * The effective theme is driven by the `data-theme` attribute on <html>,
+   * which is set before paint by the inline blocking script in layout.tsx
+   * (see src/lib/theme.ts).  `data-theme="light"` selects the light palette;
+   * `data-theme="dark"` (or no attribute) selects the dark palette.  The
+   * light palette is defined exactly once below — it is NOT duplicated inside
+   * a prefers-color-scheme media query, so a user override always wins.
+   */
+  :root,
+  html[data-theme="dark"] {
+    color-scheme: dark;
+
+    /* Surfaces */
+    --vx-ink:     #080C14;
+    --vx-base:    #0C1120;
+    --vx-surface: #111827;
+    --vx-card:    #161E2E;
+    --vx-border:  rgba(255, 255, 255, 0.07);
+    --vx-line:    rgba(255, 255, 255, 0.04);
+
+    /* Primary: sage green */
+    --vx-sage:     #4CEBA8;
+    --vx-sage-dim: #2A8A62;
+    --vx-sage-bg:  rgba(76, 235, 168, 0.08);
+
+    /* Accent: lavender */
+    --vx-lav:     #A78BFA;
+    --vx-lav-dim: #5B3F8C;
+    --vx-lav-bg:  rgba(167, 139, 250, 0.08);
+
+    /* State */
+    --vx-amber: #F5A623;
+    --vx-rose:  #F87171;
+
+    /* Text */
+    --vx-text:  #E8EDF5;
+    --vx-muted: #6B7A8E;
+    --vx-dim:   #374151;
+
+    /* Body background (used in the body rule below) */
+    --vx-body-bg:      #080C14;
+    --vx-body-radial1: rgba(76, 235, 168, 0.06);
+    --vx-body-radial2: rgba(167, 139, 250, 0.04);
+
+    /* Scrollbar */
+    --vx-scrollbar-thumb: rgba(255, 255, 255, 0.08);
+
+    /* Selection */
+    --vx-selection-bg: rgba(76, 235, 168, 0.25);
+
+    /* Focus ring */
+    --vx-focus-ring: rgba(76, 235, 168, 0.5);
+
+    /* Motion durations — zeroed under reduce (see below) */
+    --vx-motion-duration: 1.2s;
+    --vx-motion-duration-fast: 0.15s;
+  }
+
+  /* ── Light theme ─────────────────────────────────────────────────────────── */
+  /*
+   * All surfaces invert: ink → near-white, card → white, surface → light grey.
+   * Text colour inverts similarly.  The sage/lavender hues stay saturated but
+   * their backgrounds and dims shift so they read well on white.
+   *
+   * Selected only when the user (or the pre-paint script) sets
+   * data-theme="light" on <html>.  Defined once here — never inside a
+   * prefers-color-scheme media query — so an explicit user choice is honoured.
+   */
+  html[data-theme="light"] {
+    color-scheme: light;
+
+    /* Surfaces */
+    --vx-ink:     #FFFFFF;
+    --vx-base:    #F5F7FA;
+    --vx-surface: #EFF1F5;
+    --vx-card:    #FFFFFF;
+    --vx-border:  rgba(0, 0, 0, 0.08);
+    --vx-line:    rgba(0, 0, 0, 0.05);
+
+    /* Primary: sage green (slightly deeper for contrast on white) */
+    --vx-sage:     #0FA871;
+    --vx-sage-dim: #0A6849;
+    --vx-sage-bg:  rgba(15, 168, 113, 0.08);
+
+    /* Accent: lavender */
+    --vx-lav:     #7C3AED;
+    --vx-lav-dim: #4C1D95;
+    --vx-lav-bg:  rgba(124, 58, 237, 0.08);
+
+    /* State */
+    --vx-amber: #D97706;
+    --vx-rose:  #DC2626;
+
+    /* Text */
+    --vx-text:  #0F172A;
+    --vx-muted: #64748B;
+    --vx-dim:   #CBD5E1;
+
+    /* Body background */
+    --vx-body-bg:      #F5F7FA;
+    --vx-body-radial1: rgba(15, 168, 113, 0.04);
+    --vx-body-radial2: rgba(124, 58, 237, 0.03);
+
+    /* Scrollbar */
+    --vx-scrollbar-thumb: rgba(0, 0, 0, 0.12);
+
+    /* Selection */
+    --vx-selection-bg: rgba(15, 168, 113, 0.2);
+
+    /* Focus ring */
+    --vx-focus-ring: rgba(15, 168, 113, 0.5);
+  }
+
+
+  /* ── High-contrast theme ─────────────────────────────────────────────────── */
+  html[data-theme="high-contrast"] {
+    color-scheme: dark;
+    --vx-ink:     #000000;
+    --vx-base:    #000000;
+    --vx-surface: #0A0A0A;
+    --vx-card:    #000000;
+    --vx-border:  #FFFFFF;
+    --vx-line:    #FFFFFF;
+    --vx-sage:     #7CFFC4;
+    --vx-sage-dim: #4CEBA8;
+    --vx-sage-bg:  rgba(124, 255, 196, 0.18);
+    --vx-lav:     #C4B5FD;
+    --vx-lav-dim: #A78BFA;
+    --vx-lav-bg:  rgba(196, 181, 253, 0.18);
+    --vx-amber: #FFD166;
+    --vx-rose:  #FF8A8A;
+    --vx-text:  #FFFFFF;
+    --vx-muted: #E5E7EB;
+    --vx-dim:   #9CA3AF;
+    --vx-body-bg:      #000000;
+    --vx-body-radial1: transparent;
+    --vx-body-radial2: transparent;
+    --vx-scrollbar-thumb: #FFFFFF;
+    --vx-selection-bg: #7CFFC4;
+    --vx-focus-ring: #FFD166;
+  }
+
+  /* ── Body ────────────────────────────────────────────────────────────────── */
+  body {
+    background-color: var(--vx-body-bg);
+    background-image:
+      radial-gradient(ellipse 80% 60% at 50% -20%, var(--vx-body-radial1) 0%, transparent 70%),
+      radial-gradient(ellipse 60% 40% at 80% 80%, var(--vx-body-radial2) 0%, transparent 60%);
+    background-attachment: fixed;
+    min-height: 100vh;
+    color: var(--vx-text);
+  }
+
+  /* ── Scrollbar ───────────────────────────────────────────────────────────── */
   ::-webkit-scrollbar { width: 3px; height: 3px; }
   ::-webkit-scrollbar-track { background: transparent; }
-  ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.08); border-radius: 2px; }
+  ::-webkit-scrollbar-thumb {
+    background: var(--vx-scrollbar-thumb);
+    border-radius: 2px;
+  }
 
-  ::selection { background: rgba(76,235,168,0.25); color: inherit; }
-  :focus-visible { outline: 1.5px solid rgba(76,235,168,0.5); outline-offset: 2px; }
+  /* ── Selection ───────────────────────────────────────────────────────────── */
+  ::selection { background: var(--vx-selection-bg); color: inherit; }
+
+  /* ── Focus ring ──────────────────────────────────────────────────────────── */
+  :focus-visible {
+    outline: 1.5px solid var(--vx-focus-ring);
+    outline-offset: 2px;
+  }
+
+  /* ── Skip link ───────────────────────────────────────────────────────────── */
+  /*
+   * Visually hidden until focused, then pinned to the top-left so keyboard
+   * users can jump straight to the main content region.  The link is the
+   * first focusable element in the root layout (see src/app/layout.tsx).
+   */
+  .skip-link {
+    position: fixed;
+    top: 0.5rem;
+    left: 0.5rem;
+    z-index: 100;
+    padding: 0.5rem 0.875rem;
+    border-radius: 0.5rem;
+    background-color: var(--vx-card);
+    color: var(--vx-text);
+    border: 1px solid var(--vx-border);
+    font-size: 0.875rem;
+    font-weight: 600;
+    text-decoration: none;
+    transform: translateY(-200%);
+    transition: transform var(--vx-motion-duration-fast) ease-out;
+  }
+
+  .skip-link:focus,
+  .skip-link:focus-visible {
+    transform: translateY(0);
+  }
+
+  /* ── RTL / bidi isolation ────────────────────────────────────────────────── */
+  /*
+   * Mixed-direction content (addresses, hashes, amounts, code) must stay LTR
+   * even inside an RTL document.  `unicode-bidi: isolate` prevents the
+   * surrounding RTL context from reordering the embedded run, and
+   * `text-align: start` keeps the block aligned to the logical start edge.
+   */
+  [dir="ltr"],
+  bdi,
+  .bidi-isolate {
+    unicode-bidi: isolate;
+  }
+
+  /*
+   * When the document is RTL, keep numeric/address/code runs LTR and aligned
+   * to the logical start so they read correctly without breaking the layout.
+   */
+  [dir="rtl"] [dir="ltr"],
+  [dir="rtl"] bdi,
+  [dir="rtl"] .bidi-isolate {
+    direction: ltr;
+    text-align: start;
+  }
 }
 
 @layer components {
   .card {
     @apply bg-vx-card border border-vx-border rounded-xl overflow-hidden;
-    background-image: linear-gradient(160deg, rgba(76,235,168,0.025) 0%, transparent 50%);
+    background-image: linear-gradient(160deg, color-mix(in srgb, var(--vx-sage) 2.5%, transparent) 0%, transparent 50%);
   }
 
+  /* The vx-* colours are CSS variables, so Tailwind can't apply an opacity
+     modifier to them (`bg-vx-surface/60` fails the build); translucent
+     variants below use color-mix() instead. */
   .card-sm {
-    @apply bg-vx-surface/60 border border-vx-border rounded-lg;
+    @apply border border-vx-border rounded-lg;
+    background-color: color-mix(in srgb, var(--vx-surface) 60%, transparent);
   }
 
   .eyebrow {
@@ -47,84 +268,20 @@
     @apply inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium;
   }
 
-  .num { font-family: var(--font-geist-mono); font-variant-numeric: tabular-nums; }
+  .num {
+    font-family: var(--font-geist-mono);
+    font-variant-numeric: tabular-nums;
+  }
 
   .input-swap {
-    @apply w-full bg-transparent text-3xl font-light text-vx-text rounded-lg
-           placeholder-vx-dim/60 caret-vx-sage
-           focus:outline-none focus:ring-2 focus:ring-vx-sage focus:ring-offset-2 focus:ring-offset-vx-card;
+    @apply w-full bg-transparent text-3xl font-light text-vx-text rounded-lg caret-vx-sage focus:outline-none focus:ring-2 focus:ring-vx-sage focus:ring-offset-2 focus:ring-offset-vx-card;
+  }
+
+  .input-swap::placeholder {
+    color: color-mix(in srgb, var(--vx-dim) 60%, transparent);
   }
 
   .token-btn {
-    @apply flex items-center gap-2 px-3 py-2 bg-vx-surface rounded-lg
-           border border-vx-border hover:border-vx-border hover:bg-vx-card/80
-           transition-all duration-150 cursor-pointer select-none;
-  }
+    @apply flex items-center gap-2 px-3 py-2 bg-vx-surface rounded-lg bord
 
-  .chain-badge {
-    @apply inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono
-           bg-vx-lav-bg text-vx-lav border border-vx-lav/20;
-  }
-
-  .stellar-badge {
-    @apply inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono
-           bg-vx-sage-bg text-vx-sage border border-vx-sage/20;
-  }
-
-  .state-dot {
-    @apply w-1.5 h-1.5 rounded-full;
-  }
-}
-
-/* Swap button gradient */
-.btn-swap {
-  background: linear-gradient(135deg, #4CEBA8 0%, #38BDF8 100%);
-  color: #080C14;
-  font-weight: 700;
-  font-size: 0.9375rem;
-  padding: 0.875rem;
-  border-radius: 0.75rem;
-  width: 100%;
-  transition: filter 0.15s, transform 0.1s;
-  border: none;
-  cursor: pointer;
-}
-
-.btn-swap:hover { filter: brightness(1.08); }
-.btn-swap:active { transform: scale(0.99); }
-.btn-swap:disabled {
-  background: linear-gradient(135deg, rgba(76,235,168,0.25) 0%, rgba(56,189,248,0.25) 100%);
-  color: rgba(8,12,20,0.5);
-  cursor: not-allowed;
-}
-
-/* Flow animation for intent pipeline */
-.intent-flow-line {
-  stroke-dasharray: 6 4;
-  stroke-dashoffset: 10;
-  animation: flow 1.2s linear infinite;
-}
-
-@keyframes flow {
-  to { stroke-dashoffset: 0; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
-}
-
-html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-motion="reduce"] *::after {
-  animation-duration: 0.01ms !important;
-  animation-iteration-count: 1 !important;
-  transition-duration: 0.01ms !important;
-  scroll-behavior: auto !important;
-}
-
-html[data-motion="allow"] *, html[data-motion="allow"] *::before, html[data-motion="allow"] *::after {
-  scroll-behavior: smooth;
-}
+/* … truncated 6999 chars — edit only what you need near the top … */

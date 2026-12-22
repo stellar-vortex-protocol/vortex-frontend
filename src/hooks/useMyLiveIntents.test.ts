@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi , beforeEach } from "vitest";
 import { renderHook } from "@testing-library/react";
 import type { FeedItem } from "@/lib/types";
 
@@ -24,12 +24,21 @@ vi.mock("./useMyIntents", () => ({ useMyIntents: useMyIntentsMock }));
 vi.mock("./useWebSocket", () => ({ useWebSocket: useWebSocketMock }));
 
 import { useMyLiveIntents } from "./useMyLiveIntents";
+import { useIntentStore } from "@/store/intents";
+
+beforeEach(() => {
+  useIntentStore.setState({ byId: {}, meta: {}, views: { feed: [], explore: [], mine: [] } });
+});
 
 describe("useMyLiveIntents", () => {
   const address = "GABC123";
 
   it("falls back to the REST list when there is no live message yet", () => {
-    useMyIntentsMock.mockReturnValue({ intents: restItems, isLoading: false, error: undefined });
+    useMyIntentsMock.mockReturnValue({
+      intents: restItems,
+      isLoading: false,
+      error: undefined,
+    });
     useWebSocketMock.mockReturnValue({ status: "open", lastMessage: null });
 
     const { result } = renderHook(() => useMyLiveIntents(address));
@@ -39,7 +48,7 @@ describe("useMyLiveIntents", () => {
   });
 
   it("prepends a live message ahead of the REST list, deduped by id", () => {
-    const liveItem: FeedItem = { ...restItems[0], id: "live-1", solver: "Beta" };
+    const liveItem: FeedItem = { ...restItems[0]!, id: "live-1", solver: "Beta" };
     useMyIntentsMock.mockReturnValue({ intents: restItems, isLoading: false, error: undefined });
     useWebSocketMock.mockReturnValue({ status: "open", lastMessage: liveItem });
 
@@ -50,8 +59,15 @@ describe("useMyLiveIntents", () => {
   });
 
   it("reports isLive as false when the socket is not open", () => {
-    useMyIntentsMock.mockReturnValue({ intents: restItems, isLoading: false, error: undefined });
-    useWebSocketMock.mockReturnValue({ status: "connecting", lastMessage: null });
+    useMyIntentsMock.mockReturnValue({
+      intents: restItems,
+      isLoading: false,
+      error: undefined,
+    });
+    useWebSocketMock.mockReturnValue({
+      status: "connecting",
+      lastMessage: null,
+    });
 
     const { result } = renderHook(() => useMyLiveIntents(address));
 
@@ -59,23 +75,34 @@ describe("useMyLiveIntents", () => {
   });
 
   it("closes the WebSocket when address is null", () => {
-    useMyIntentsMock.mockReturnValue({ intents: restItems, isLoading: false, error: undefined });
+    useMyIntentsMock.mockReturnValue({
+      intents: restItems,
+      isLoading: false,
+      error: undefined,
+    });
     useWebSocketMock.mockReturnValue({ status: "closed", lastMessage: null });
 
     renderHook(() => useMyLiveIntents(null));
 
-    expect(useWebSocketMock).toHaveBeenCalledWith(null);
+    expect(useWebSocketMock).toHaveBeenCalledWith(null, expect.anything());
   });
 
   it("updates status when a live message arrives", () => {
-    const initialItem: FeedItem = { ...restItems[0], status: "pending" };
+    const initialItem: FeedItem = { ...restItems[0]!, status: "pending" };
     const updatedItem: FeedItem = { ...initialItem, status: "filled" };
 
-    useMyIntentsMock.mockReturnValue({ intents: [initialItem], isLoading: false, error: undefined });
-    useWebSocketMock.mockReturnValue({ status: "open", lastMessage: updatedItem });
+    useMyIntentsMock.mockReturnValue({
+      intents: [initialItem],
+      isLoading: false,
+      error: undefined,
+    });
+    useWebSocketMock.mockReturnValue({
+      status: "open",
+      lastMessage: updatedItem,
+    });
 
     const { result } = renderHook(() => useMyLiveIntents(address));
 
-    expect(result.current.intents[0].status).toBe("filled");
+    expect(result.current.intents[0]!.status).toBe("filled");
   });
 });

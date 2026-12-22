@@ -1,21 +1,28 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { mutate } from "swr";
-import freighterApi from "@stellar/freighter-api";
+import { walletAdapter } from "@/lib/wallet";
+import { assertWalletReady, checkOriginTrusted } from "@/lib/wallet/assertWalletReady";
 import { registerSolver, submitSolverRegistration } from "@/lib/api";
 import { ApiError } from "@/lib/api";
+import { verifySignedXdrMatches } from "@/lib/xdrReview";
 import { useWalletStore } from "@/store/wallet";
 import { useToastStore } from "@/store/toast";
+import { decodeXdr, validateRegistrationXdr, XdrMismatchError } from "@/lib/xdrReview";
 
 export type SolverRegistrationStatus =
   | "idle"
   | "connecting"
   | "building"
+  | "reviewing"
   | "awaiting-signature"
   | "submitting"
   | "success"
   | "error";
 
 function RegistrationErrorMessage(err: unknown): string {
+  if (err instanceof XdrMismatchError) {
+    return err.message;
+  }
   if (err instanceof ApiError) {
     if (err.status === 409) {
       return "This address is already registered as a solver.";
@@ -43,47 +50,79 @@ function RegistrationErrorMessage(err: unknown): string {
 export function useSolverRegistration() {
   const [status, setStatus] = useState<SolverRegistrationStatus>("idle");
   const [error, setError] = useState<string | null>(null);
+  const [errorStep, setErrorStep] = useState<SolverRegistrationStatus | null>(null);
+  const stepRef = useRef<SolverRegistrationStatus>("idle");
+
+  const advance = useCallback((next: SolverRegistrationStatus) => {
+    stepRef.current = next;
+    setStatus(next);
+  }, []);
 
   const register = useCallback(async (address: string, bondUsd: number) => {
     setError(null);
+    setErrorStep(null);
 
     try {
       let wallet = useWalletStore.getState();
       if (!wallet.isConnected || !wallet.address) {
-        setStatus("connecting");
+        advance("connecting");
         await wallet.connect();
         wallet = useWalletStore.getState();
         if (!wallet.isConnected || !wallet.address) {
-          throw new Error(wallet.error ?? "Connect a wallet to register as a solver.");
+          throw new Error(
+            wallet.error ?? "Connect a wallet to register as a solver.",
+          );
         }
       }
 
-      setStatus("building");
+      advance("building");
       const { registrationId, unsignedXdr } = await registerSolver({ address, bondUsd });
 
+      // ── #244: XDR review step ──────────────────────────────────────────────
+      // Decode and validate the bond-deposit XDR before presenting it to
+      // Freighter.  A decode failure or address mismatch is a hard stop.
+      setStatus("reviewing");
+      const decoded = decodeXdr(unsignedXdr, wallet.network);
+      validateRegistrationXdr(decoded, { bondUsd, solverAddress: address });
+      // ──────────────────────────────────────────────────────────────────────
+
       setStatus("awaiting-signature");
-      const signedXdr = await freighterApi.signTransaction(unsignedXdr, {
+
+      // Origin-trust guard: refuse to sign on untrusted origins.
+      assertWalletReady();
+
+      checkOriginTrusted();
+      const signedXdr = await walletAdapter.signTransaction(unsignedXdr, {
         network: wallet.network ?? undefined,
       });
+
+      // Defense-in-depth: verify signed XDR matches unsigned (Issue #308)
+      const xdrVerification = verifySignedXdrMatches(unsignedXdr, signedXdr);
+      if (!xdrVerification.valid) {
+        throw new Error(xdrVerification.error ?? "Transaction verification failed. The signed transaction does not match what was reviewed.");
+      }
 
       setStatus("submitting");
       await submitSolverRegistration(registrationId, signedXdr);
       await mutate("/solvers");
 
-      setStatus("success");
+      advance("success");
       useToastStore.getState().addToast("Registered as a solver.", "success");
     } catch (err) {
       const message = RegistrationErrorMessage(err);
-      setStatus("error");
+      setErrorStep(stepRef.current);
+      advance("error");
       setError(message);
       useToastStore.getState().addToast(message, "error");
     }
-  }, []);
+  }, [advance]);
 
   const reset = useCallback(() => {
+    stepRef.current = "idle";
     setStatus("idle");
     setError(null);
+    setErrorStep(null);
   }, []);
 
-  return { status, error, register, reset };
+  return { status, error, errorStep, register, reset };
 }

@@ -1,0 +1,337 @@
+name: Deploy PR Preview
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+
+concurrency:
+  group: preview-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  deploy-preview:
+    name: Deploy to Preview
+    runs-on: ubuntu-latest
+    # Fork PRs do not receive repository secrets, and must not run in a
+    # privileged pull_request_target context.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    outputs:
+      deployment-url: ${{ steps.vercel.outputs.deployment-url }}
+      deployment-success: ${{ steps.vercel.outputs.deployment-success }}
+      build-timestamp: ${{ steps.build.outputs.build-timestamp }}
+
+    steps:
+      - name: Check if fork PR
+        id: fork-check
+        env:
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          HEAD_OWNER: ${{ github.event.pull_request.head.repo.owner.login }}
+          BASE_REPO: ${{ github.repository }}
+        run: |
+          if [ "$HEAD_REPO" != "$BASE_REPO" ]; then
+            echo "is-fork=true" >> $GITHUB_OUTPUT
+            echo "fork-owner=$HEAD_OWNER" >> $GITHUB_OUTPUT
+          else
+            echo "is-fork=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Checkout code
+        if: steps.fork-check.outputs.is-fork != 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - name: Setup Node.js
+        if: steps.fork-check.outputs.is-fork != 'true'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+
+      - name: Install dependencies
+        if: steps.fork-check.outputs.is-fork != 'true'
+        run: npm ci
+
+      - name: Build for preview
+        if: steps.fork-check.outputs.is-fork != 'true'
+        id: build
+        env:
+          # Use staging/non-production backends for PR previews
+          VORTEX_ENV: preview
+          NEXT_PUBLIC_API_URL: ${{ secrets.NEXT_PUBLIC_PREVIEW_API_URL || 'https://api.testnet.example.com' }}
+          NEXT_PUBLIC_WS_URL: ${{ secrets.NEXT_PUBLIC_PREVIEW_WS_URL || 'wss://api.testnet.example.com/ws' }}
+          NEXT_PUBLIC_NETWORK: ${{ secrets.NEXT_PUBLIC_PREVIEW_NETWORK || 'testnet' }}
+          NEXT_PUBLIC_SETTLEMENT_CONTRACT: ${{ secrets.NEXT_PUBLIC_PREVIEW_SETTLEMENT_CONTRACT }}
+          NEXT_PUBLIC_SOLVER_REGISTRY_CONTRACT: ${{ secrets.NEXT_PUBLIC_PREVIEW_SOLVER_REGISTRY_CONTRACT }}
+        run: |
+          npm run build
+          echo "build-timestamp=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> $GITHUB_OUTPUT
+
+      - name: Deploy to Vercel Preview
+        if: steps.fork-check.outputs.is-fork != 'true'
+        id: vercel
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          NEXT_PUBLIC_API_URL: ${{ secrets.NEXT_PUBLIC_PREVIEW_API_URL || 'https://api.testnet.example.com' }}
+          NEXT_PUBLIC_WS_URL: ${{ secrets.NEXT_PUBLIC_PREVIEW_WS_URL || 'wss://api.testnet.example.com/ws' }}
+          NEXT_PUBLIC_NETWORK: ${{ secrets.NEXT_PUBLIC_PREVIEW_NETWORK || 'testnet' }}
+          NEXT_PUBLIC_SETTLEMENT_CONTRACT: ${{ secrets.NEXT_PUBLIC_PREVIEW_SETTLEMENT_CONTRACT }}
+          NEXT_PUBLIC_SOLVER_REGISTRY_CONTRACT: ${{ secrets.NEXT_PUBLIC_PREVIEW_SOLVER_REGISTRY_CONTRACT }}
+        run: |
+          if [ -z "$VERCEL_TOKEN" ] || [ -z "$VERCEL_PROJECT_ID" ]; then
+            echo "deployment-url=CREDENTIALS_MISSING" >> $GITHUB_OUTPUT
+            exit 0
+          fi
+
+          npm install -g vercel
+
+          # Deploy with PR context for preview environment
+          PREVIEW_URL=$(vercel deploy \
+            --token=$VERCEL_TOKEN \
+            --scope=$VERCEL_ORG_ID \
+            --project-id=$VERCEL_PROJECT_ID \
+            --meta pr=${{ github.event.pull_request.number }} \
+            2>&1 | tail -1 || echo "DEPLOYMENT_FAILED")
+
+          if [ "$PREVIEW_URL" != "DEPLOYMENT_FAILED" ] && [ "$PREVIEW_URL" != "CREDENTIALS_MISSING" ]; then
+            echo "deployment-url=$PREVIEW_URL" >> $GITHUB_OUTPUT
+            echo "deployment-success=true" >> $GITHUB_OUTPUT
+          else
+            echo "deployment-success=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Comment on PR - Preview Ready
+        if: steps.vercel.outputs.deployment-success == 'true'
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: `### 🚀 Preview Deployment Ready\n\n✅ **Live Preview**: [${{ steps.vercel.outputs.deployment-url }}](${{ steps.vercel.outputs.deployment-url }})\n\n**Backend**: Staging/Testnet\n**Built**: ${{ steps.build.outputs.build-timestamp }}\n\nYou can now view this PR's changes in a live environment. The preview will update automatically as you push new commits.`
+            });
+
+      - name: Comment on PR - Deployment Failed
+        if: steps.vercel.outputs.deployment-success == 'false'
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: `### ⚠️ Preview Deployment Failed\n\n❌ **Status**: Deployment encountered an error\n\n**Troubleshooting:**\n- Check that all required secrets are configured in repository settings\n- Verify the build completed successfully in the CI logs\n- Contact maintainers if the issue persists\n\nYou can review the changes by cloning and running locally with \`npm run dev\`.`
+            });
+
+      - name: Comment on PR - Credentials Missing
+        if: steps.vercel.outputs.deployment-url == 'CREDENTIALS_MISSING'
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: `### ℹ️ Preview Deployment Unavailable\n\n**Reason**: Deployment credentials not configured\n\nThe maintainers need to set up Vercel integration by configuring:\n- \`VERCEL_TOKEN\`\n- \`VERCEL_ORG_ID\`\n- \`VERCEL_PROJECT_ID\`\n\nTo review these changes, clone the repository and run \`npm run dev\` locally.`
+            });
+
+  preview-checks:
+    name: Preview Checks (e2e, Lighthouse, visual diff)
+    needs: deploy-preview
+    if: needs.deploy-preview.outputs.deployment-success == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium
+
+      - name: Wait for preview to be ready
+        id: wait
+        env:
+          PREVIEW_URL: ${{ needs.deploy-preview.outputs.deployment-url }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+        run: |
+          echo "Polling $PREVIEW_URL until ready (timeout 120s)..."
+          for i in $(seq 1 24); do
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" \
+              -H "x-vercel-protection-bypass: ${VERCEL_AUTOMATION_BYPASS_SECRET}" \
+              "$PREVIEW_URL" || echo "000")
+            if [ "$STATUS" = "200" ] || [ "$STATUS" = "401" ] || [ "$STATUS" = "403" ]; then
+              echo "Preview responded with HTTP $STATUS"
+              echo "ready=true" >> $GITHUB_OUTPUT
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "ready=false" >> $GITHUB_OUTPUT
+          echo "::warning::Preview did not become ready within timeout; continuing anyway"
+
+      - name: Run Playwright smoke suite
+        id: smoke
+        continue-on-error: true
+        env:
+          BASE_URL: ${{ needs.deploy-preview.outputs.deployment-url }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+        run: |
+          npx playwright test e2e/smoke --project=chromium --reporter=line,json \
+            --output=playwright-report || echo "smoke-failed=true" >> $GITHUB_OUTPUT
+
+      - name: Upload Playwright traces on failure
+        if: steps.smoke.outputs.smoke-failed == 'true' || failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: playwright-traces-${{ github.event.pull_request.number }}
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Run Lighthouse on key routes
+        id: lighthouse
+        continue-on-error: true
+        env:
+          PREVIEW_URL: ${{ needs.deploy-preview.outputs.deployment-url }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+        run: |
+          mkdir -p lighthouse-report
+          for ROUTE in "/" "/orders" "/intents"; do
+            SAFE=$(echo "$ROUTE" | tr '/' '_')
+            npx --yes lighthouse@11 "$PREVIEW_URL$ROUTE" \
+              --only-categories=performance,accessibility,best-practices,seo \
+              --chrome-flags="--headless --no-sandbox --disable-dev-shm-usage" \
+              --extra-headers "{\"x-vercel-protection-bypass\":\"${VERCEL_AUTOMATION_BYPASS_SECRET}\"}" \
+              --output=json --output-path="lighthouse-report/${SAFE}.json" \
+              --quiet || echo "::warning::Lighthouse failed for $ROUTE"
+          done
+
+      - name: Visual diff of key routes
+        id: visual
+        continue-on-error: true
+        env:
+          BASE_URL: ${{ needs.deploy-preview.outputs.deployment-url }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+        run: |
+          npx playwright test e2e/visual --project=chromium --update-snapshots \
+            --output=visual-diff || echo "::warning::Visual capture failed"
+
+      - name: Upload visual diff bundle
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: visual-diff-${{ github.event.pull_request.number }}
+          path: visual-diff/
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Upload Lighthouse report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: lighthouse-report-${{ github.event.pull_request.number }}
+          path: lighthouse-report/
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Build consolidated report and upsert sticky comment
+        if: always()
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
+        env:
+          PREVIEW_URL: ${{ needs.deploy-preview.outputs.deployment-url }}
+          SMOKE_FAILED: ${{ steps.smoke.outputs.smoke-failed }}
+          BUILD_TIMESTAMP: ${{ needs.deploy-preview.outputs.build-timestamp }}
+        with:
+          script: |
+            const fs = require('fs');
+            const marker = '<!-- preview-report -->';
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const previewUrl = process.env.PREVIEW_URL || '';
+            const smokeFailed = process.env.SMOKE_FAILED === 'true';
+
+            const smokeStatus = smokeFailed ? '❌ failed' : '✅ passed';
+
+            // Lighthouse deltas (best-effort; report raw scores if no baseline)
+            let lighthouseLines = [];
+            try {
+              const files = fs.readdirSync('lighthouse-report').filter((f) => f.endsWith('.json'));
+              for (const file of files) {
+                const data = JSON.parse(fs.readFileSync(`lighthouse-report/${file}`, 'utf8'));
+                const perf = Math.round((data.categories?.performance?.score ?? 0) * 100);
+                const a11y = Math.round((data.categories?.accessibility?.score ?? 0) * 100);
+                lighthouseLines.push(`| \`${file.replace('.json', '').replace(/_/g, '/') || '/'}\` | ${perf} | ${a11y} |`);
+              }
+            } catch (e) {
+              lighthouseLines.push('| _no report_ | - | - |');
+            }
+
+            const body = [
+              marker,
+              '## 🔍 Preview Report',
+              '',
+              `**Preview URL:** ${previewUrl ? `[${previewUrl}](${previewUrl})` : '_unavailable_'}`,
+              `**Built:** ${process.env.BUILD_TIMESTAMP || 'unknown'}`,
+              '',
+              '### Checks',
+              `- Playwright smoke e2e: ${smokeStatus}`,
+              `- Lighthouse: ${lighthouseLines.length ? 'see table below' : '⚠️ not available'}`,
+              `- Visual diff: see downloadable bundle below`,
+              '',
+              '### Lighthouse (Performance / Accessibility)',
+              '| Route | Perf | A11y |',
+              '| --- | --- | --- |',
+              ...lighthouseLines,
+              '',
+              '### Artifacts',
+              `- [Workflow run & artifacts](${runUrl})`,
+              `- Playwright traces: \`playwright-traces-${{ github.event.pull_request.number }}\``,
+              `- Visual diff bundle: \`visual-diff-${{ github.event.pull_request.number }}\``,
+              `- Lighthouse report: \`lighthouse-report-${{ github.event.pull_request.number }}\``,
+              '',
+              '<sub>This comment is updated in place on each push.</sub>',
+            ].join('\n');
+
+            const { data: comments } = await github.rest.issues.listComments({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+            });
+            const existing = comments.find((c) => c.body && c.body.includes(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: existing.id,
+                body,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: context.issue.number,
+                body,
+              });
+            }

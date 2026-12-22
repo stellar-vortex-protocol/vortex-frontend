@@ -1,5 +1,8 @@
 import useSWR from "swr";
-import { fetcher } from "@/lib/api";
+import { endpoint } from "@/lib/api";
+import { feedItemListSchema } from "@/lib/schemas";
+
+const fetcher = endpoint(feedItemListSchema);
 import type { FeedItem } from "@/lib/types";
 
 // refreshInterval is intentionally 0 (disabled) because useIntentFeed layers
@@ -11,10 +14,10 @@ import type { FeedItem } from "@/lib/types";
 // rapid re-mounts (e.g. strict-mode double-invocation) still share a single
 // in-flight request.
 export function useActivityFeed() {
-  const { data, error, isLoading } = useSWR<FeedItem[]>("/intents/feed", fetcher, {
+  const { data, error, isLoading, mutate } = useSWR<FeedItem[]>("/intents/feed", fetcher, {
     refreshInterval: 0,
     dedupingInterval: 8_000,
   });
 
-  return { items: data ?? [], isLoading, error };
+  return { items: data ?? [], isLoading, error, mutate };
 }

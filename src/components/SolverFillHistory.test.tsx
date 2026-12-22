@@ -1,13 +1,23 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import type { FeedItem } from "@/lib/types";
+import { describe, expect, it, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
+import type { FeedItem } from "@/lib/types";
 
-const { useIntentFeedMock } = vi.hoisted(() => ({
-  useIntentFeedMock: vi.fn(),
-}));
-
-vi.mock("@/hooks/useIntentFeed", () => ({
-  useIntentFeed: useIntentFeedMock,
+const useIntentFeedMock = vi.hoisted(() => vi.fn());
+vi.mock("@/hooks/useIntentFeed", () => ({ useIntentFeed: useIntentFeedMock }));
+vi.mock("@/lib/i18n/I18nProvider", () => ({
+  useTranslation: () => ({
+    t: (k: string) => {
+      const map: Record<string, string> = {
+        "solverDetail.fillHistory.empty.title": "No fills yet",
+        "solverDetail.fillHistory.empty.message":
+          "Once this solver starts accepting and filling intents, their history will appear here.",
+      };
+      return map[k] ?? k;
+    },
+  }),
 }));
 
 vi.mock("@/components/IntentStatusBadge", () => ({
@@ -29,70 +39,46 @@ vi.mock("@/lib/time", () => ({
   },
 }));
 
-function SolverFillHistory({ solverAddress }: { solverAddress: string }) {
-  const { items: fillHistory, isLoading, error } = useIntentFeedMock();
+import { SolverFillHistory } from "./SolverFillHistory";
 
-  const solverFills = fillHistory
-    .filter((item: FeedItem) => item.solver === solverAddress)
-    .slice(0, 10);
+const SOLVER_ADDRESS = "GBRPYHIL2CI3WHZDTOOQFC6EB4CGQOFN4QO5JTJVSXBLEDSOMETHING";
+const OTHER_ADDRESS = "GDIFFERENTSOLVERADDRESS000000000000000000000000000000000";
 
-  if (isLoading) {
-    return (
-      <div className="p-4 space-y-3">
-        {[0, 1, 2].map((i) => (
-          <div key={i} className="h-16 bg-vx-surface/40 rounded-lg animate-pulse" />
-        ))}
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div role="alert" className="p-6 text-center text-sm text-vx-muted">
-        Couldn&apos;t load fill history right now.
-      </div>
-    );
-  }
-
-  if (solverFills.length === 0) {
-    return (
-      <div className="p-6 text-center text-sm text-vx-muted">
-        No fills from this solver in the history.
-      </div>
-    );
-  }
-
-  return (
-    <div className="divide-y divide-vx-line">
-      {solverFills.map((fill: FeedItem) => (
-        <div
-          key={fill.id}
-          className="px-4 py-4 hover:bg-vx-surface/30 transition-colors"
-        >
-          <div className="flex flex-col gap-2">
-            <div className="flex items-start justify-between gap-2">
-              <div className="flex-1">
-                <div className="num text-xs text-vx-muted mb-1 truncate">
-                  ID: {fill.id}
-                </div>
-                <div className="text-xs font-medium text-vx-text capitalize">
-                  {fill.srcAmount} {fill.srcToken} → {fill.dstToken}
-                </div>
-              </div>
-              <div data-testid="status-badge">{fill.status}</div>
-            </div>
-            <div className="text-xs text-vx-muted">
-              {fill.srcChain} · a moment ago
-            </div>
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
+const makeFill = (overrides: Partial<FeedItem> = {}): FeedItem => ({
+  id: "fill-1",
+  srcChain: "ethereum",
+  srcToken: "USDC",
+  srcAmount: "500",
+  dstToken: "XLM",
+  solver: SOLVER_ADDRESS,
+  status: "filled",
+  createdAt: new Date(Date.now() - 60_000).toISOString(),
+  ...overrides,
+});
 
 describe("SolverFillHistory", () => {
-  it("shows loading skeleton while fills are being fetched", () => {
+  it("shows a loading skeleton while fetching", () => {
+    useIntentFeedMock.mockReturnValue({
+      items: [],
+      isLoading: true,
+      error: undefined,
+      isLive: false,
+    });
+
+    const { container } = render(
+      <SolverFillHistory solverAddress="GBRPYHIL2CI3WHZDTOOQFC6EB4CGQOFN4QO5JTJVSXBLEDSOMETHING" />
+    );
+
+    expect(container.querySelectorAll(".animate-pulse").length).toBeGreaterThan(0);
+  });
+
+  it("shows error state when fill history fails to load", () => {
+    useIntentFeedMock.mockReturnValue({
+      items: 
+    useIntentFeedMock.mockReturnValue({
+      items: [],
+      isLoading: true,
+      error: undefined,
     useIntentFeedMock.mockReturnValue({
       items: [],
       isLoading: true,

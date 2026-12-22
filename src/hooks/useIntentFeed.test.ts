@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi , beforeEach } from "vitest";
 import { renderHook } from "@testing-library/react";
 import type { FeedItem } from "@/lib/types";
 
@@ -24,10 +24,19 @@ vi.mock("./useActivityFeed", () => ({ useActivityFeed: useActivityFeedMock }));
 vi.mock("./useWebSocket", () => ({ useWebSocket: useWebSocketMock }));
 
 import { useIntentFeed } from "./useIntentFeed";
+import { useIntentStore } from "@/store/intents";
+
+beforeEach(() => {
+  useIntentStore.setState({ byId: {}, meta: {}, views: { feed: [], explore: [], mine: [] } });
+});
 
 describe("useIntentFeed", () => {
   it("falls back to the REST snapshot when there is no live message yet", () => {
-    useActivityFeedMock.mockReturnValue({ items: seedItems, isLoading: false, error: undefined });
+    useActivityFeedMock.mockReturnValue({
+      items: seedItems,
+      isLoading: false,
+      error: undefined,
+    });
     useWebSocketMock.mockReturnValue({ status: "open", lastMessage: null });
 
     const { result } = renderHook(() => useIntentFeed());
@@ -37,8 +46,16 @@ describe("useIntentFeed", () => {
   });
 
   it("prepends a live message ahead of the REST snapshot", () => {
-    const liveItem: FeedItem = { ...seedItems[0]!, id: "live-1", solver: "Beta" };
-    useActivityFeedMock.mockReturnValue({ items: seedItems, isLoading: false, error: undefined });
+    const liveItem: FeedItem = {
+      ...seedItems[0]!,
+      id: "live-1",
+      solver: "Beta",
+    };
+    useActivityFeedMock.mockReturnValue({
+      items: seedItems,
+      isLoading: false,
+      error: undefined,
+    });
     useWebSocketMock.mockReturnValue({ status: "open", lastMessage: liveItem });
 
     const { result } = renderHook(() => useIntentFeed());
@@ -48,8 +65,15 @@ describe("useIntentFeed", () => {
   });
 
   it("reports isLive as false when the socket is not open", () => {
-    useActivityFeedMock.mockReturnValue({ items: seedItems, isLoading: false, error: undefined });
-    useWebSocketMock.mockReturnValue({ status: "connecting", lastMessage: null });
+    useActivityFeedMock.mockReturnValue({
+      items: seedItems,
+      isLoading: false,
+      error: undefined,
+    });
+    useWebSocketMock.mockReturnValue({
+      status: "connecting",
+      lastMessage: null,
+    });
 
     const { result } = renderHook(() => useIntentFeed());
 
@@ -57,7 +81,11 @@ describe("useIntentFeed", () => {
   });
 
   it("returns a partial page as-is when fewer than the max items are available", () => {
-    useActivityFeedMock.mockReturnValue({ items: seedItems, isLoading: false, error: undefined });
+    useActivityFeedMock.mockReturnValue({
+      items: seedItems,
+      isLoading: false,
+      error: undefined,
+    });
     useWebSocketMock.mockReturnValue({ status: "open", lastMessage: null });
 
     const { result } = renderHook(() => useIntentFeed());
@@ -67,16 +95,20 @@ describe("useIntentFeed", () => {
 
   it("caps out-of-range overflow at the max item count, keeping the newest items", () => {
     const overflowSeed: FeedItem[] = Array.from({ length: 10 }, (_, i) => ({
-      ...seedItems[0],
+      ...seedItems[0]!,
       id: `seed-${i}`,
     }));
-    useActivityFeedMock.mockReturnValue({ items: overflowSeed, isLoading: false, error: undefined });
+    useActivityFeedMock.mockReturnValue({
+      items: overflowSeed,
+      isLoading: false,
+      error: undefined,
+    });
     useWebSocketMock.mockReturnValue({ status: "open", lastMessage: null });
 
     const { result } = renderHook(() => useIntentFeed());
 
     expect(result.current.items).toHaveLength(8);
-    expect(result.current.items[0].id).toBe("seed-0");
-    expect(result.current.items[7].id).toBe("seed-7");
+    expect(result.current.items[0]!.id).toBe("seed-0");
+    expect(result.current.items[7]!.id).toBe("seed-7");
   });
 });

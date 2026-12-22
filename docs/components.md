@@ -1,79 +1,56 @@
-# Shared Component Usage
+# Components
 
-Short usage docs for the components under `src/components/` that other
-contributors are most likely to reuse. Keep these in sync with the actual props
-if they change.
+Shared UI components are documented in Storybook, not in this file. Component
+docs are generated from TSDoc and prop types through Storybook's `autodocs`
+tag, so they track the code. Components without a story are not yet covered;
+see `npm run check:stories`.
 
-## `IntentStatusBadge`
+## Browsing
 
-[`src/components/IntentStatusBadge.tsx`](../src/components/IntentStatusBadge.tsx)
-
-Renders a pill badge for an intent's lifecycle status, with a distinct icon per
-status (not just color) so it doesn't rely on color alone to differentiate.
-
-```tsx
-import { IntentStatusBadge } from "@/components/IntentStatusBadge";
-
-<IntentStatusBadge status="filled" />
+```sh
+npm run build:storybook   # outputs storybook-static/
+npx http-server storybook-static --port 6006
 ```
 
-**Props**
+Open `http://127.0.0.1:6006` and pick a component under **Components** or
+**Charts** in the sidebar. The toolbar switches theme, locale, and viewport.
 
-| prop     | type           | required | notes                                            |
-| -------- | -------------- | -------- | ------------------------------------------------- |
-| `status` | `IntentStatus` | yes      | one of `"pending" \| "accepted" \| "filled" \| "failed"` (see `src/lib/types`) |
+## Authoring stories
 
-No other configuration — styling and icon are derived entirely from `status` via
-the internal `STATUS_STYLES` / `STATUS_ICONS` maps. To support a new status,
-add an entry to both maps and to the `IntentStatus` type.
+- Stories live next to the component as `<Name>.stories.tsx` and use CSF3.
+- Interaction tests go in a `play` function using `storybook/test`. They run
+  under the Storybook test runner in CI (`npm run test:storybook`).
+- Story files are excluded from the app build and from the strict
+  `tsconfig.json`. They are typechecked with `npm run typecheck:storybook`.
+- Run `npm run check:stories` to list shared components that still lack a
+  story file.
 
-## `ToastViewport`
+## DataTable (`src/components/ui/DataTable.tsx`)
 
-[`src/components/ToastViewport.tsx`](../src/components/ToastViewport.tsx)
-
-Fixed-position (bottom-right) container that renders the current toast queue
-from [`useToastStore`](../src/store/toast.ts) and handles dismissal. See
-[`docs/toast-system.md`](./toast-system.md) for the full API on how to push
-toasts.
-
-```tsx
-import { ToastViewport } from "@/components/ToastViewport";
-
-<ToastViewport />
-```
-
-**Props**: none. Mount it once, near the root of the tree — it's already mounted
-in [`src/app/layout.tsx`](../src/app/layout.tsx), so you should not need to mount
-it again in a page or feature component. It renders `null` when there are no
-active toasts.
-
-## `ConnectWalletButton`
-
-[`src/components/ConnectWalletButton.tsx`](../src/components/ConnectWalletButton.tsx)
-
-Self-contained wallet connect/disconnect button. Reads and drives
-[`useWalletStore`](../src/store/wallet.ts) directly — no props are needed to wire
-it up to wallet state.
+`DataTable` renders a typed, sortable table from a column definition array.
+Each column may declare a `rowKey` accessor that returns a stable identifier
+for the row it belongs to. When provided, `rowKey` is used for React keys so
+selection and sorting follow the row when data reorders. Callers that omit
+`rowKey` still render, falling back to the array index as the key.
 
 ```tsx
-import { ConnectWalletButton } from "@/components/ConnectWalletButton";
-
-<ConnectWalletButton />
-<ConnectWalletButton compact />
+const columns: DataTableColumn<Request>[] = [
+  { header: 'ID', rowKey: (row) => row.id, cell: (row) => row.id },
+  { header: 'Title', cell: (row) => row.title },
+];
 ```
 
-**Props**
+## Charts (`src/components/charts/*`)
 
-| prop      | type      | required | default | notes                                                                 |
-| --------- | --------- | -------- | ------- | ---------------------------------------------------------------------- |
-| `compact` | `boolean` | no       | `false` | tighter padding/layout for constrained spaces (e.g. mobile nav/header) |
+The chart primitives (`LineChart`, `AreaChart`, `BarChart`, `DonutChart`,
+`Sparkline`, `Legend`, `ChartTooltip`) are documented under **Charts** in
+Storybook. Their shared accessibility contract is:
 
-**Behavior**
+- Every data point is keyboard-focusable and navigable with the arrow keys.
+- Each chart offers a "View as table" fallback and a text summary referenced by
+  `aria-describedby`.
+- Patterns and markers supplement colour (WCAG 1.4.1), with 3:1 contrast in
+  both palettes defined in `src/app/globals.css`.
 
-- Not connected: shows "Connect Freighter" (or "Retry Connection" if a previous
-  attempt errored, with the error message as the `title` tooltip). Disabled with
-  a "Connecting..." label while `isConnecting`.
-- Connected: shows the truncated address, swapping to "Disconnect" on hover/focus.
-- On a failed `connect()` call, it also pushes an error toast via
-  [`useToastStore`](../src/store/toast.ts) — you don't need to handle connection
-  errors yourself when using this component.
+The shared status palette lives in `src/lib/analytics.ts`
+(`getStatusChartColors`).
