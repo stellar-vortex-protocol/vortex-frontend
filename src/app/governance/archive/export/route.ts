@@ -1,5 +1,5 @@
 import { getGovernanceProposals } from "@/lib/governanceStore";
-import { buildArchiveCsv, type ArchiveSearchParams } from "@/lib/governanceArchive";
+import { archiveProposalQuery, buildArchiveCsv, type ArchiveSearchParams } from "@/lib/governanceArchive";
 import { DEFAULT_LOCALE, translate } from "@/lib/i18n";
 
 // `page.tsx` cannot set response headers, so the CSV download lives in a
@@ -12,10 +12,14 @@ function parseDateParam(value: string | null): number | null | undefined {
   return Number.isNaN(ts) ? null : ts;
 }
 
+function badRequest(error: string): Response {
+  return Response.json({ error }, { status: 400 });
+}
+
 export function GET(request: Request) {
   const sp = new URL(request.url).searchParams;
-  const from = parseQueryDate(sp.get("from"));
-  const to = parseQueryDate(sp.get("to"));
+  const from = parseDateParam(sp.get("from"));
+  const to = parseDateParam(sp.get("to"));
   if (from === null || to === null) {
     return badRequest(translate(DEFAULT_LOCALE, "governance.archive.export.invalidDate"));
   }
@@ -28,16 +32,7 @@ export function GET(request: Request) {
     if (value !== null) params[key] = value;
   }
 
-  const from = parseDateParam(sp.get("from"));
-  const to = parseDateParam(sp.get("to"));
-  if (from === null || to === null) {
-    return Response.json({ error: "Invalid date range: from and to must be parseable dates." }, { status: 400 });
-  }
-  if (from !== undefined && to !== undefined && from > to) {
-    return Response.json({ error: "Invalid date range: from must not be after to." }, { status: 400 });
-  }
-
-  return new Response(buildArchiveCsv(getGovernanceProposals(), params), {
+  return new Response(buildArchiveCsv(getGovernanceProposals(archiveProposalQuery(params)), params), {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": 'attachment; filename="governance-archive.csv"',

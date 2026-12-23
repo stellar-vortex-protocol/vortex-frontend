@@ -200,6 +200,8 @@ const INITIAL_COMMENTS: Record<string, ProposalComment[]> = {
 let commentsStore: Record<string, ProposalComment[]> = { ...INITIAL_COMMENTS };
 
 export type GovernanceProposalQuery = {
+  /** Only proposals with this status; omit for every status. */
+  status?: GovernanceProposalStatus | undefined;
   /** Inclusive lower bound on `createdAt` (ISO 8601). */
   from?: string | undefined;
   /** Inclusive upper bound on `createdAt` (ISO 8601). */
@@ -213,14 +215,16 @@ function parseBound(value?: string): number | null {
 }
 
 /**
- * PENDING_BACKEND_ENDPOINTS: GET /api/governance/proposals?from=&to=.
- * The date range is applied at fetch time so callers never load the full set.
+ * PENDING_BACKEND_ENDPOINTS: GET /api/governance/proposals?status=&from=&to=.
+ * Status and date range are applied at fetch time so callers never load the full set.
  */
 export function getGovernanceProposals(query: GovernanceProposalQuery = {}): GovernanceProposal[] {
   const from = parseBound(query.from);
   const to = parseBound(query.to);
-  if (from === null && to === null) return INITIAL_PROPOSALS;
+  const { status } = query;
+  if (!status && from === null && to === null) return INITIAL_PROPOSALS;
   return INITIAL_PROPOSALS.filter((p) => {
+    if (status && p.status !== status) return false;
     const created = p.createdAt ? Date.parse(p.createdAt) : null;
     if (from !== null && created !== null && created < from) return false;
     if (to !== null && created !== null && created > to) return false;

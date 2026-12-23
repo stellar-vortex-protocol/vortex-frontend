@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { buildArchiveCsv, filterArchiveProposals } from "@/lib/governanceArchive";
-import type { GovernanceProposal } from "@/lib/governanceStore";
+import { archiveProposalQuery, buildArchiveCsv, filterArchiveProposals } from "@/lib/governanceArchive";
+import { getGovernanceProposals, type GovernanceProposal } from "@/lib/governanceStore";
 
 function proposal(over: Partial<GovernanceProposal>): GovernanceProposal {
   return {
@@ -34,7 +34,7 @@ describe("governance archive CSV", () => {
   });
 
   it("neutralises formula injection in exported fields", () => {
-    const csv = buildArchiveCsv(data, { status: "rejected" });
+    const csv = buildArchiveCsv(data.filter((p) => p.status === "rejected"), {});
     expect(csv).toContain(`"'=HYPERLINK(""http://evil"")"`);
     expect(csv.split("\n")[1]).not.toMatch(/^b,=/);
   });
@@ -44,5 +44,40 @@ describe("governance archive CSV", () => {
       "id,title,category,status,votesFor,votesAgainst,votesAbstain,createdAt,executedAt
       c,"Gamma, with comma",params,passed,3,1,0,2026-03-01T00:00:00Z,"
     `);
+  });
+});
+
+describe("archiveProposalQuery", () => {
+  it("is empty when no filter is selected", () => {
+    expect(archiveProposalQuery({})).toEqual({});
+    expect(archiveProposalQuery({ status: "all", from: "", to: "" })).toEqual({});
+  });
+
+  it("ignores unknown statuses and unparseable dates", () => {
+    expect(archiveProposalQuery({ status: "bogus", from: "nope", to: "2026-99-99" })).toEqual({});
+  });
+
+  it("passes status and dates, covering the whole of a date-only end day", () => {
+    expect(archiveProposalQuery({ status: "passed", from: "2026-08-01", to: "2026-08-28" })).toEqual({
+      status: "passed",
+      from: "2026-08-01",
+      to: "2026-08-28T23:59:59.999Z",
+    });
+    expect(archiveProposalQuery({ to: "2026-08-28T08:00:00Z" })).toEqual({ to: "2026-08-28T08:00:00Z" });
+  });
+});
+
+describe("getGovernanceProposals query", () => {
+  it("returns only proposals with the requested status", () => {
+    const all = getGovernanceProposals();
+    const queued = getGovernanceProposals({ status: "queued" });
+    expect(queued.length).toBeGreaterThan(0);
+    expect(queued.length).toBeLessThan(all.length);
+    expect(queued.every((p) => p.status === "queued")).toBe(true);
+  });
+
+  it("includes a proposal created during the end day", () => {
+    const ids = getGovernanceProposals(archiveProposalQuery({ from: "2026-08-28", to: "2026-08-28" })).map((p) => p.id);
+    expect(ids).toEqual(["VIP-3"]);
   });
 });

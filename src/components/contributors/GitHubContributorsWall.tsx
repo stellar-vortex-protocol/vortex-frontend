@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import useSWR from "swr";
-import type { Contributor, ContributorsResponse, ContributorsSource } from "@/lib/contributors";
+import type { Contributor, ContributorsPageResponse, ContributorsSource } from "@/lib/contributors";
 import { useTranslation } from "@/lib/i18n/I18nProvider";
 
 const SOURCE_KEY = {
@@ -11,13 +11,18 @@ const SOURCE_KEY = {
   fallback: "contributors.source.fallback",
 } as const;
 
-async function fetchContributors(url: string): Promise<ContributorsResponse> {
+const PER_PAGE = 24;
+
+async function fetchContributors(url: string): Promise<ContributorsPageResponse> {
   const res = await fetch(url, { headers: { accept: "application/json" } });
   if (!res.ok) throw new Error(`contributors request failed: ${res.status}`);
-  const data = (await res.json()) as ContributorsResponse;
-  if (!data || !Array.isArray(data.contributors)) throw new Error("invalid contributors payload");
+  const data = (await res.json()) as ContributorsPageResponse;
+  if (!data || !Array.isArray(data.contributors) || !data.pagination) throw new Error("invalid contributors payload");
   return data;
 }
+
+const PAGE_BUTTON_CLASS =
+  "rounded border border-vx-border bg-vx-surface px-3 py-1.5 text-vx-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-vx-accent disabled:cursor-not-allowed disabled:opacity-50";
 
 function ContributorAvatar({ contributor }: { contributor: Contributor }) {
   const [broken, setBroken] = useState(false);
@@ -49,12 +54,23 @@ function ContributorAvatar({ contributor }: { contributor: Contributor }) {
 
 export function GitHubContributorsWall() {
   const { t } = useTranslation();
-  const { data, error, isLoading } = useSWR<ContributorsResponse>("/api/contributors", fetchContributors, {
-    revalidateOnFocus: false,
-    shouldRetryOnError: false,
-  });
+  const [page, setPage] = useState(1);
+  const { data, error, isLoading } = useSWR<ContributorsPageResponse>(
+    `/api/contributors?page=${page}&per_page=${PER_PAGE}`,
+    fetchContributors,
+    {
+      revalidateOnFocus: false,
+      shouldRetryOnError: false,
+      // Keep the current page on screen while the next one loads.
+      keepPreviousData: true,
+    },
+  );
 
-  const contributors = data?.contributors ?? [];
+  // With keepPreviousData a failed page still has the old data; do not show it as the new page.
+  const contributors = error ? [] : (data?.contributors ?? []);
+  const totalPages = data?.pagination.totalPages ?? 1;
+  // The server clamps a page past the end, so trust its number once loaded.
+  const currentPage = isLoading || error ? page : (data?.pagination.page ?? page);
   const source: ContributorsSource | null = data?.source ?? null;
 
   return (
@@ -86,14 +102,14 @@ export function GitHubContributorsWall() {
         </div>
       )}
 
-      {!isLoading && error && !data && (
+      {!isLoading && error && (
         <p role="status" className="rounded-xl border border-vx-border bg-vx-surface p-4 text-sm text-vx-muted">
           {t("contributors.wall.unavailable")}
         </p>
       )}
 
       {contributors.length > 0 && (
-        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+        <ul aria-busy={isLoading} className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
           {contributors.map((contributor) => (
             <li key={contributor.login}>
               <a
@@ -111,6 +127,33 @@ export function GitHubContributorsWall() {
             </li>
           ))}
         </ul>
+      )}
+
+      {totalPages > 1 && (
+        <nav
+          aria-label={t("contributors.wall.pagination")}
+          className="mt-4 flex items-center justify-between text-sm text-vx-muted"
+        >
+          <button
+            type="button"
+            disabled={currentPage <= 1}
+            onClick={() => setPage(currentPage - 1)}
+            className={PAGE_BUTTON_CLASS}
+          >
+            {t("contributors.wall.previous")}
+          </button>
+          <span aria-live="polite">
+            {t("contributors.wall.page", { page: currentPage, total: totalPages })}
+          </span>
+          <button
+            type="button"
+            disabled={currentPage >= totalPages}
+            onClick={() => setPage(currentPage + 1)}
+            className={PAGE_BUTTON_CLASS}
+          >
+            {t("contributors.wall.next")}
+          </button>
+        </nav>
       )}
     </section>
   );

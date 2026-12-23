@@ -27,6 +27,12 @@ describe("GET /governance/archive/export", () => {
     expect(await res.text()).toContain("id,title,category,status");
   });
 
+  it("exports only rows inside the date range", async () => {
+    const res = await GET(req("?from=2026-08-01&to=2026-08-20"));
+    const ids = (await res.text()).split("\n").slice(1).map((line) => line.split(",")[0]);
+    expect(ids).toEqual(["VIP-2"]);
+  });
+
   it("keeps default behaviour when params are missing", async () => {
     const res = await GET(req());
     expect(res.status).toBe(200);
