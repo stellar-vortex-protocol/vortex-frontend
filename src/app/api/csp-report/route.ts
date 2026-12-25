@@ -24,21 +24,34 @@ function pick(report: unknown) {
   };
 }
 
-/** POST /api/csp-report — collects CSP violation reports. Always answers 204. */
+/** POST /api/csp-report — collects CSP violation reports. */
 export async function POST(request: Request) {
+  const text = await request.text();
+  if (text.length > MAX_BODY_BYTES) return new Response(null, { status: 204 });
+
+  let parsed: unknown;
   try {
-    const text = await request.text();
-    if (text.length > MAX_BODY_BYTES) return new Response(null, { status: 204 });
-    const parsed: unknown = JSON.parse(text);
-    const wrapped = (parsed as Record<string, unknown> | null)?.["csp-report"];
-    // Legacy: { "csp-report": {...} }; Reporting API: array of reports.
-    const reports = Array.isArray(parsed) ? parsed : [wrapped ?? parsed];
-    for (const report of reports.slice(0, 10)) {
-      const fields = pick(report);
-      if (fields) secureLogger.warn("CSP violation", fields);
-    }
+    parsed = JSON.parse(text);
   } catch {
-    // Untrusted browser input: ignore anything malformed.
+    console.warn("CSP report rejected: invalid JSON");
+    return Response.json({ error: "invalid-json" }, { status: 400 });
   }
+
+  const wrapped =
+    typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)["csp-report"]
+      : undefined;
+  if (!Array.isArray(parsed) && (typeof wrapped !== "object" || wrapped === null || Array.isArray(wrapped))) {
+    console.warn("CSP report rejected: missing csp-report object");
+    return Response.json({ error: "missing-csp-report" }, { status: 400 });
+  }
+
+  // Legacy: { "csp-report": {...} }; Reporting API: array of reports.
+  const reports = Array.isArray(parsed) ? parsed : [wrapped];
+  for (const report of reports.slice(0, 10)) {
+    const fields = pick(report);
+    if (fields) secureLogger.warn("CSP violation", fields);
+  }
+
   return new Response(null, { status: 204 });
 }

@@ -1,12 +1,14 @@
 /**
- * Server-side GitHub contributors fetcher used by `/api/contributors`.
+ * Server-side GitHub contributors fetcher used by `/contributors` and
+ * `/api/contributors`.
  *
  * The browser never talks to api.github.com: the strict CSP blocks it, the
  * unauthenticated rate limit is 60 req/h per visitor IP, and it would leak
  * visitors' IPs to a third party. Instead the route handler fetches once per
  * revalidation window (optionally authenticated with the server-only
- * `GITHUB_TOKEN`), validates and normalises the payload, and falls back to the
- * last good response or a bundled snapshot when GitHub is unavailable.
+ * `GITHUB_TOKEN`) and validates and normalises the payload. The page helper
+ * falls back to the last good response or a bundled snapshot; the API helper
+ * preserves upstream failures for its callers.
  */
 
 import fallbackSnapshot from "./contributors.fallback.json";
@@ -23,6 +25,16 @@ export type ContributorsSource = "live" | "cache" | "fallback";
 export interface ContributorsResponse {
   contributors: Contributor[];
   source: ContributorsSource;
+}
+
+export class ContributorsUpstreamError extends Error {
+  constructor(
+    message: string,
+    readonly status: number | null,
+  ) {
+    super(message);
+    this.name = "ContributorsUpstreamError";
+  }
 }
 
 export const REPO_OWNER = "stellar-vortex-protocol";
@@ -79,7 +91,7 @@ export function __resetContributorsCache(): void {
   lastGood = null;
 }
 
-export async function getContributors(
+export async function fetchContributorsFromGitHub(
   fetchImpl: typeof fetch = fetch,
   token: string | null = process.env["GITHUB_TOKEN"] ?? null,
 ): Promise<ContributorsResponse> {
@@ -93,24 +105,79 @@ export async function getContributors(
     };
     if (token) headers["Authorization"] = `Bearer ${token}`;
 
-    const res = await fetchImpl(GITHUB_CONTRIBUTORS_URL, {
-      headers,
-      signal: controller.signal,
-      next: { revalidate: CONTRIBUTORS_REVALIDATE_SECONDS },
-    } as RequestInit);
-    if (!res.ok) throw new Error(`GitHub responded ${res.status}`);
+    let res: Response;
+    try {
+      res = await fetchImpl(GITHUB_CONTRIBUTORS_URL, {
+        headers,
+        signal: controller.signal,
+        next: { revalidate: CONTRIBUTORS_REVALIDATE_SECONDS },
+      } as RequestInit);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "GitHub request failed";
+      throw new ContributorsUpstreamError(
+        token ? message.replaceAll(token, "[redacted]").slice(0, 200) : message.slice(0, 200),
+        null,
+      );
+    }
+    if (!res.ok) {
+      let message = `GitHub returned HTTP ${res.status}`;
+      try {
+        const payload: unknown = await res.json();
+        if (
+          typeof payload === "object" &&
+          payload !== null &&
+          "message" in payload &&
+          typeof payload.message === "string"
+        ) {
+          message = payload.message;
+        }
+      } catch {
+        // Keep the status-only message when GitHub's error body is not JSON.
+      }
+      throw new ContributorsUpstreamError(
+        token ? message.replaceAll(token, "[redacted]").slice(0, 200) : message.slice(0, 200),
+        res.status,
+      );
+    }
 
-    const body = await res.text();
-    if (body.length > MAX_BODY_BYTES) throw new Error("GitHub response too large");
+    let body: string;
+    try {
+      body = await res.text();
+    } catch {
+      throw new ContributorsUpstreamError("Unable to read GitHub response", res.status);
+    }
+    if (body.length > MAX_BODY_BYTES) {
+      throw new ContributorsUpstreamError("GitHub response too large", res.status);
+    }
 
-    const contributors = normalizeContributors(JSON.parse(body));
+    let payload: unknown;
+    try {
+      payload = JSON.parse(body);
+    } catch {
+      throw new ContributorsUpstreamError("GitHub returned invalid JSON", res.status);
+    }
+    let contributors: Contributor[];
+    try {
+      contributors = normalizeContributors(payload);
+    } catch {
+      throw new ContributorsUpstreamError("GitHub returned an invalid contributors payload", res.status);
+    }
     lastGood = contributors;
     return { contributors, source: "live" };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function getContributors(
+  fetchImpl: typeof fetch = fetch,
+  token: string | null = process.env["GITHUB_TOKEN"] ?? null,
+): Promise<ContributorsResponse> {
+  try {
+    return await fetchContributorsFromGitHub(fetchImpl, token);
   } catch {
     // Stale-while-error: serve the last good list, else the bundled snapshot.
     if (lastGood) return { contributors: lastGood, source: "cache" };
     return { contributors: fallbackContributors(), source: "fallback" };
-  } finally {
-    clearTimeout(timer);
   }
 }
