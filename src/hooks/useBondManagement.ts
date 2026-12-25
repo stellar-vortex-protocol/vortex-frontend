@@ -17,11 +17,14 @@ export type BondFlowStatus = "idle" | "building" | "reviewing" | "awaiting-signa
  * runs build → review (decode XDR) → sign → submit, applying the expected
  * result optimistically and reconciling with the server's response.
  */
-export function useBondManagement(address: string | null, adapter: BondAdapter = getBondAdapter()) {
+export function useBondManagement(address: string | null, adapter?: BondAdapter) {
+  const fallbackAdapter = useMemo(() => getBondAdapter(), []);
+  const resolvedAdapter = adapter ?? fallbackAdapter;
+  // Keyed by address only so the bond is fetched once per address change (not on state updates).
   const key = address ? ["solver-bond", address] : null;
   const { data, error, isLoading, mutate } = useSWR<BondState>(
     key,
-    () => adapter.getBond(address as string),
+    () => resolvedAdapter.getBond(address as string),
     // Poll so concurrent tabs and partial fills (locked amount changes) reconcile.
     { refreshInterval: 30_000, ...swrRetryConfig },
   );
@@ -40,10 +43,10 @@ export function useBondManagement(address: string | null, adapter: BondAdapter =
         if (wallet.networkMismatch) throw new Error("Switch Freighter to the expected network first.");
 
         setStatus("building");
-        const { operationId, unsignedXdr } = await adapter.build(address, kind, amount);
+        const { operationId, unsignedXdr } = await resolvedAdapter.build(address, kind, amount);
 
         let signedXdr = "";
-        if (adapter.requiresSignature) {
+        if (resolvedAdapter.requiresSignature) {
           setStatus("reviewing");
           const decoded = decodeXdr(unsignedXdr, wallet.network);
           if (decoded.operationCount === 0) {
@@ -55,7 +58,7 @@ export function useBondManagement(address: string | null, adapter: BondAdapter =
         }
 
         setStatus("submitting");
-        await mutate(adapter.submit(address, operationId, signedXdr), {
+        await mutate(resolvedAdapter.submit(address, operationId, signedXdr), {
           optimisticData: (current) => (current ? applyBondOperation(current, kind, amount) : data),
           rollbackOnError: true,
           populateCache: true,
@@ -76,7 +79,7 @@ export function useBondManagement(address: string | null, adapter: BondAdapter =
         busy.current = false;
       }
     },
-    [adapter, address, data, mutate],
+    [resolvedAdapter, address, data, mutate],
   );
 
   const refresh = useCallback(() => mutate(), [mutate]);

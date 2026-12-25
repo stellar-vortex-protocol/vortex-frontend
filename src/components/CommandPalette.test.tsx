@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 const { pushMock } = vi.hoisted(() => ({ pushMock: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: pushMock }) }));
 
+import * as registry from "@/lib/commands/registry";
 import { CommandPalette } from "./CommandPalette";
 
 // A well-formed Stellar Ed25519 public key (checksum valid).
@@ -117,5 +118,17 @@ describe("CommandPalette", () => {
     fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(pushMock).toHaveBeenCalledWith("/");
+  });
+
+  it("builds the static command registry once across opens", () => {
+    const buildSpy = vi.spyOn(registry, "buildStaticNavCommands");
+    render(<CommandPalette />);
+
+    openPalette();
+    fireEvent.keyDown(window, { key: "Escape" });
+    openPalette();
+
+    // Static registry is hoisted at module scope; opening the palette must not rebuild it.
+    expect(buildSpy).not.toHaveBeenCalled();
   });
 });

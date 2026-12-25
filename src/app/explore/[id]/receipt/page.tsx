@@ -6,7 +6,7 @@ export const metadata: Metadata = {
   description: "Printable receipt for a filled Vortex swap intent.",
 };
 
-// Server Component shell; live intent data is fetched and rendered client-side.
+// Server Component shell; the client fetches a receipt projection (not the full intent record).
 export default function ReceiptPage({ params }: { params: { id: string } }) {
   return <ReceiptClient id={params.id} />;
 }
