@@ -166,7 +166,10 @@ impl McpServer {
                     "MCP tool call failed: tool={} arg_keys={:?} error={}",
                     name, arg_keys, e
                 );
-                RpcError::ToolError(e)
+                RpcError::ToolCallFailed {
+                    tool: name.to_string(),
+                    message: e.to_string(),
+                }
             })?;
 
         Ok(json!({
@@ -194,6 +197,9 @@ pub enum RpcError {
     
     #[error("Missing tool name in tools/call request")]
     MissingToolName,
+    
+    #[error("Tool '{tool}' failed: {message}")]
+    ToolCallFailed { tool: String, message: String },
     
     #[error("Tool error: {0}")]
     ToolError(#[from] ToolError),
@@ -286,5 +292,27 @@ mod tests {
         // JSON-RPC error shape is unchanged.
         assert!(response_json.get("error").is_some());
         assert_eq!(response_json["error"]["code"], -1);
+    }
+
+    #[tokio::test]
+    async fn test_failing_tool_returns_jsonrpc_error_not_empty_result() {
+        let mut server = McpServer::new();
+
+        let init_request = r#"{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}"#;
+        server.handle_request(init_request).await.unwrap();
+
+        // Missing required "query" argument triggers a tool handler failure.
+        let request = r#"{"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "search_intents", "arguments": {}}}"#;
+        let response = server.handle_request(request).await.unwrap().unwrap();
+        let response_json: Value = serde_json::from_str(&response).unwrap();
+
+        // Must be an error object, not an empty/success result.
+        assert!(response_json.get("error").is_some(), "expected JSON-RPC error, got: {response}");
+        assert!(response_json.get("result").is_none(), "failing tool must not return a success result: {response}");
+        assert_eq!(response_json["error"]["code"], -1);
+
+        let message = response_json["error"]["message"].as_str().unwrap_or_default();
+        assert!(message.contains("search_intents"), "error message must include tool name: {message}");
+        assert!(message.contains("query") || message.to_lowercase().contains("missing"), "error message must include cause: {message}");
     }
 }

@@ -67,6 +67,8 @@ export function startExport(
     if (settled) return;
     settled = true;
     const message = "message" in event && typeof event.message === "string" && event.message ? event.message : "Export worker failed";
+    // Log before surfacing so worker crashes leave a server-visible trace (see docs/error-monitoring.md).
+    secureLogger.error("Export worker failed", { jobId, message });
     fail(new Error(message));
     worker?.terminate();
   };

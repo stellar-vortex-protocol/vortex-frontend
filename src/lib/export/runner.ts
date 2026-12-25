@@ -1,6 +1,7 @@
 import type { ExportRequest, ExportResponse } from "./protocol";
 import { serializeParts } from "./serialize";
 import { scheduleExportReminder, type ReminderCancel } from "./reminder";
+import { secureLogger } from "@/lib/secureLogging";
 
 const yieldToLoop = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
@@ -113,7 +114,10 @@ export function startExport(
     if (msg.type === "progress") onProgress(msg.done, msg.total);
     else if (msg.type === "complete") settle(new Blob(msg.parts, { type }));
     else if (msg.type === "cancelled") settle(null);
-    else fail(new Error(msg.message));
+    else {
+      secureLogger.error("Export job failed", { jobId, message: msg.message });
+      fail(new Error(msg.message));
+    }
   };
 
   // Created before the first chunk is posted, and only on the first export.

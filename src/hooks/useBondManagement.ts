@@ -79,6 +79,8 @@ export function useBondManagement(address: string | null, adapter: BondAdapter =
     [adapter, address, data, mutate],
   );
 
+  const refresh = useCallback(() => mutate(), [mutate]);
+
   return useMemo(
     () => ({
       bond: data ?? null,
@@ -86,9 +88,10 @@ export function useBondManagement(address: string | null, adapter: BondAdapter =
       loadError: error as Error | undefined,
       status,
       error: flowError,
+      refresh,
       topUp: (amount: string) => run("top-up", amount),
       requestWithdrawal: (amount: string) => run("withdrawal", amount),
     }),
-    [data, error, flowError, isLoading, run, status],
+    [data, error, flowError, isLoading, refresh, run, status],
   );
 }
