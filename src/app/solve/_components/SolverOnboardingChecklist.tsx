@@ -6,14 +6,27 @@ import type { MessageKey } from "@/lib/i18n";
 
 const DISMISSED_KEY = "vortex_solver_onboarding_dismissed";
 
-const SECTIONS: { title: MessageKey; body: MessageKey }[] = [
-  { title: "solve.onboarding.bondTitle", body: "solve.onboarding.bondBody" },
-  { title: "solve.onboarding.metricsTitle", body: "solve.onboarding.metricsBody" },
-  { title: "solve.onboarding.expectationsTitle", body: "solve.onboarding.expectationsBody" },
+export type SolverOnboardingStep = "bond" | "metrics" | "expectations";
+
+const SECTIONS: { id: SolverOnboardingStep; title: MessageKey; body: MessageKey }[] = [
+  { id: "bond", title: "solve.onboarding.bondTitle", body: "solve.onboarding.bondBody" },
+  { id: "metrics", title: "solve.onboarding.metricsTitle", body: "solve.onboarding.metricsBody" },
+  { id: "expectations", title: "solve.onboarding.expectationsTitle", body: "solve.onboarding.expectationsBody" },
 ];
 
+function errorReason(error: unknown): string {
+  return (error instanceof Error && error.message) || String(error);
+}
+
 /** Collapsible readiness checklist; collapsed automatically for registered solvers. */
-export function SolverOnboardingChecklist({ alreadyRegistered }: { alreadyRegistered: boolean }) {
+export function SolverOnboardingChecklist({
+  alreadyRegistered,
+  stepErrors = {},
+}: {
+  alreadyRegistered: boolean;
+  /** Errors thrown while checking a step; the reason is shown next to that step. */
+  stepErrors?: Partial<Record<SolverOnboardingStep, unknown>>;
+}) {
   const { t } = useTranslation();
   const [dismissed, setDismissed] = useState(false);
 
@@ -58,6 +71,11 @@ export function SolverOnboardingChecklist({ alreadyRegistered }: { alreadyRegist
             <div key={section.title} className="bg-vx-surface/40 p-3.5 rounded-lg border border-vx-border/50">
               <h4 className="text-xs font-semibold text-vx-text mb-1">{t(section.title)}</h4>
               <p className="text-xs text-vx-muted leading-relaxed">{t(section.body)}</p>
+              {stepErrors[section.id] != null && (
+                <p role="alert" className="text-xs text-red-400 mt-1.5">
+                  {t("solve.onboarding.checkFailed", { reason: errorReason(stepErrors[section.id]) })}
+                </p>
+              )}
             </div>
           ))}
         </div>

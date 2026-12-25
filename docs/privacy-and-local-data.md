@@ -19,6 +19,7 @@ All browser storage goes through `src/lib/storage.ts`. ESLint `no-restricted-glo
 | `vortex-wallet` | Connected address + network | personal | until cleared | `src/store/wallet.ts` |
 | `vortex:recentChains` | Recently picked chains | personal | 30 days | `useRecentChains` |
 | `vortex:solver-registration-draft` | Solver registration draft | personal | 1 day | `useLocalStorageDraft` |
+| `vortex:governance-proposal-draft` | Governance proposal draft | personal | 1 day | `useLocalStorageDraft` |
 | `vortex:knownAddresses` | Address-poisoning reference set | personal | 90 days | `src/lib/knownAddresses.ts` |
 | `vortex:intent-notes:<address>` | Private notes and colour tags on your own intents, one key per wallet. Local only, never synced | personal | until cleared | `src/lib/intentNotes.ts` |
 | `vortex:columns:*` | Table column visibility | preference | until cleared | `useColumnVisibility` |

@@ -8,7 +8,8 @@
  *   3. Duplicate top-level declarations in TS files via the TypeScript AST
  *      (const/function/type/interface and duplicate members in a type literal).
  *
- * Runs in well under 5s on the full repo. Exits non-zero on any finding.
+ * Runs in well under 5s on the full repo. Exits non-zero on any finding, and
+ * when a path cannot be read (an unscanned path is not a clean one).
  * Out of scope: auto-fixing conflicts.
  */
 import { execFileSync } from 'node:child_process';
@@ -26,6 +27,9 @@ const SKIP_DIRS = /(^|\/)(node_modules|dist|build|\.next|coverage|out)(\/|$)/;
 /** @type {{file: string, line: number, message: string, suggestion: string}[]} */
 const problems = [];
 
+/** @type {{file: string, code: string}[]} */
+const unreadable = [];
+
 function report(file, line, message, suggestion) {
   problems.push({ file, line, message, suggestion });
 }
@@ -35,10 +39,12 @@ function trackedFiles() {
   return out.split('\0').filter(Boolean);
 }
 
-function readText(file) {
+function readText(file, { allowMissing }) {
   try {
     return readFileSync(file, 'utf8');
-  } catch {
+  } catch (err) {
+    const code = err?.code ?? String(err);
+    if (!(allowMissing && code === 'ENOENT')) unreadable.push({ file, code });
     return null;
   }
 }
@@ -206,11 +212,14 @@ function main() {
   // Optional explicit file list (e.g. `node scripts/check-merge-debris.mjs a.ts b.ts`),
   // used by the pre-commit hook and for fixture-based checks.
   const args = process.argv.slice(2);
-  const files = args.length > 0 ? args : trackedFiles();
+  const explicit = args.length > 0;
+  const files = explicit ? args : trackedFiles();
+  // `git ls-files` still lists files deleted from the working tree; those have nothing to scan.
+  const allowMissing = !explicit;
   for (const file of files) {
     if (SKIP_DIRS.test(file)) continue;
     const ext = path.extname(file);
-    const text = readText(file);
+    const text = readText(file, { allowMissing });
     if (text === null) continue;
 
     checkConflictMarkers(file, text);
@@ -218,7 +227,7 @@ function main() {
     if (TS_EXT.has(ext)) checkTsDuplicateDeclarations(file, text);
   }
 
-  if (problems.length === 0) {
+  if (problems.length === 0 && unreadable.length === 0) {
     process.stdout.write('check-merge-debris: no merge debris found.\n');
     return;
   }
@@ -226,7 +235,12 @@ function main() {
   for (const p of problems) {
     process.stderr.write(`${p.file}:${p.line}: ${p.message}\n  -> ${p.suggestion}\n`);
   }
-  process.stderr.write(`\ncheck-merge-debris: ${problems.length} problem(s) found.\n`);
+  for (const u of unreadable) {
+    process.stderr.write(`${u.file}: cannot read path (${u.code})\n`);
+  }
+  process.stderr.write(
+    `\ncheck-merge-debris: ${problems.length} problem(s) found, ${unreadable.length} unreadable path(s).\n`,
+  );
   process.exitCode = 1;
 }
 

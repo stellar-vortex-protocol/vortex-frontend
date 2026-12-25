@@ -143,4 +143,9 @@ export const en = {
   "governance.quorum.passing": "Passing",
   "governance.quorum.failing": "Not passing",
   "governance.quorum.abstain": "Votes Abstain",
+  "solve.onboarding.checkFailed": "Could not check this step: {reason}",
+  "governance.draft.saveError.quota": "Draft not saved: browser storage is full. Clear some saved data and edit the draft to try again.",
+  "governance.draft.saveError.unavailable": "Draft not saved: browser storage is unavailable.",
+  "governance.draft.saveError.invalid": "Draft not saved: its contents cannot be stored.",
+  "governance.draft.saveError.unknown": "Draft not saved after several attempts. Edit the draft to try again.",
 } as const;

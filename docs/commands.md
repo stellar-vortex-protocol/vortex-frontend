@@ -25,7 +25,7 @@ These commands are required by the PR template (`.github/PULL_REQUEST_TEMPLATE.m
 | `npm run check:dependencies` | Flags dependency issues such as duplicates or disallowed versions. | After changing `package.json` or the lockfile. |
 | `npm run check:bundle-size` | Checks the production bundle against size budgets. | Before opening a PR that changes shipped code. |
 | `npm run check:story-coverage` | Reports components missing Storybook stories. | After adding or changing UI components. |
-| `npm run check:merge-debris` | Detects leftover merge conflict markers and debris. | Before opening a PR and after resolving conflicts. |
+| `npm run check:merge-debris` | Detects leftover merge conflict markers and debris. Fails if a path cannot be read. | Before opening a PR and after resolving conflicts. |
 | `npm run check:orphan-tests` | Finds test files that no longer map to source files. | After moving, renaming, or deleting source files. |
 | `npm run check:no-empty-modules` | Flags empty or placeholder modules that should be removed or filled in. | Before opening a PR. |
 | `npm run check:single-ssrf-guard` | Ensures there is a single SSRF guard implementation rather than duplicates. | After touching network/request handling code. |
