@@ -14,6 +14,19 @@ describe("fuzzyMatch", () => {
     expect(fuzzyMatch("con", "Connect")!.score).toBeGreaterThan(fuzzyMatch("con", "Reconnect")!.score);
   });
 
+  it("ranks an exact prefix above a scattered subsequence for the same query", () => {
+    const query = "gov";
+    const prefix = fuzzyMatch(query, "Governance")!;
+    const scattered = fuzzyMatch(query, "Go vote")!;
+    expect(prefix).not.toBeNull();
+    expect(scattered).not.toBeNull();
+    expect(prefix.score).toBeGreaterThan(scattered.score);
+
+    const commands = [{ title: "Go vote" }, { title: "Governance" }];
+    const ranked = rankByQuery(commands, query, (i) => i.title);
+    expect(ranked.map((r) => r.item.title)).toEqual(["Governance", "Go vote"]);
+  });
+
   it("returns no match for empty or whitespace-only queries", () => {
     expect(fuzzyMatch("", "Connect wallet")).toBeNull();
     expect(fuzzyMatch("   ", "Connect wallet")).toBeNull();
