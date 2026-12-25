@@ -7,7 +7,11 @@
  * - package.json contains duplicate keys in any object (JSON.parse silently
  *   keeps the last one, so duplicates hide edits), or
  * - a workflow, husky hook or doc runs an npm script that package.json does
- *   not define (`npm run <name>`, `npm test`, `npm start`).
+ *   not define (`npm run <name>`, `npm test`, `npm start`), or
+ * - package.json is not valid JSON.
+ *
+ * Each failure is printed as `[check-name] file: reason`, where the check name
+ * is `duplicate-key`, `missing-script` or `invalid-json`.
  */
 
 import fs from "node:fs";
@@ -86,17 +90,24 @@ export function findScriptReferences(text) {
 
 /**
  * Checks a manifest against the files that reference its scripts.
- * `sources` is a list of { file, text }. Returns a list of error strings.
+ * `sources` is a list of { file, text }. Returns a list of error strings, each
+ * starting with the name of the check that failed.
  */
 export function checkManifest(packageJsonText, sources) {
+  let manifest;
+  try {
+    manifest = JSON.parse(packageJsonText);
+  } catch (error) {
+    return [`[invalid-json] package.json: ${error.message}`];
+  }
   const errors = findDuplicateKeys(packageJsonText).map(
-    (key) => `package.json: duplicate key "${key}"`,
+    (key) => `[duplicate-key] package.json: duplicate key "${key}"`,
   );
-  const scripts = JSON.parse(packageJsonText).scripts ?? {};
+  const scripts = manifest.scripts ?? {};
   for (const { file, text } of sources) {
     for (const name of findScriptReferences(text)) {
       if (!(name in scripts)) {
-        errors.push(`${file}: runs "npm run ${name}" but package.json has no "${name}" script`);
+        errors.push(`[missing-script] ${file}: runs "npm run ${name}" but package.json has no "${name}" script`);
       }
     }
   }

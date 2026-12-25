@@ -24,6 +24,27 @@ do not send errors to an external reporting service; there is no third-party
 error-tracking integration in these files. If you add one, update this page and
 the boundary files together.
 
+## Logged failure paths
+
+These handled failures are logged through `secureLogger` instead of being
+surfaced to the user:
+
+| File | Log message | Details |
+| --- | --- | --- |
+| `src/app/api/csp-report/route.ts` | `CSP report rejected` | `reason`, plus `documentUri` (query string removed) when known |
+
+The CSP report route always answers 204, so the log line is the only sign that
+a report was dropped. `reason` is one of:
+
+- `unreadable-body` — the request body could not be read.
+- `too-large` — the body exceeds the 8 KB limit.
+- `invalid-json` — the body is not valid JSON.
+- `empty-report` — the Reporting API array has no entries.
+- `invalid-shape` — a report is not a JSON object.
+- `missing-field` — a report does not name the violated directive.
+
+The report body itself is never logged.
+
 ## Transaction error taxonomy
 
 Transaction flows classify failures with `classifyFlowError` in
