@@ -136,7 +136,22 @@ function main() {
     file: path.relative(root, file),
     text: fs.readFileSync(file, "utf-8"),
   }));
-  const errors = checkManifest(fs.readFileSync(path.join(root, "package.json"), "utf-8"), sources);
+  const manifestPath = path.join(root, "package.json");
+  let errors;
+  try {
+    errors = checkManifest(fs.readFileSync(manifestPath, "utf-8"), sources);
+  } catch (error) {
+    const reason =
+      error && error.code === "ENOENT"
+        ? "manifest file not found"
+        : error instanceof SyntaxError
+          ? `invalid JSON (${error.message})`
+          : error && error.message
+            ? error.message
+            : String(error);
+    console.error(`${manifestPath}: ${reason}`);
+    process.exit(1);
+  }
 
   if (errors.length > 0) {
     console.error("❌ package.json manifest check failed:");
