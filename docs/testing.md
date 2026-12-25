@@ -31,8 +31,18 @@ discover, and `npm run check:docs` validates documented source paths.
 | `npm run test:coverage` | `vitest run --coverage` |
 | `npm run test:e2e` | Playwright end-to-end suite (`playwright.config.ts`) |
 | `npm run test:storybook` | Playwright Storybook suite (`playwright.config.storybook.ts`) |
-| `npm run check:orphan-tests` | Fails on test-like files Vitest will not discover |
+| `npm run check:orphan-tests` | Fails on test-like files Vitest will not discover, naming each one and its expected source path |
+| `npm run check:no-empty-modules` | Fails on `src/` modules that are zero bytes or have no `export` |
 | `npm run check:docs` | Validates documented source paths |
+
+Files exempt from `check:no-empty-modules` are listed in
+`scripts/empty-modules-allowlist.json`. Every entry needs a `path` and a
+non-empty `reason` saying why the file is exempt; the check fails and names the
+path if the `reason` is missing:
+
+```json
+{ "path": "src/lib/time.ts", "reason": "Placeholder: zero-byte library module awaiting restoration." }
+```
 
 For visual regression and Storybook Playwright details, see
 [Visual Testing](./visual-testing.md). For link validation, see

@@ -1,55 +1,214 @@
 [
-  "src/app/explore/ExplorePageClient.tsx",
-  "src/app/layout.test.tsx",
-  "src/app/my-intents/page.test.tsx",
-  "src/app/my-intents/page.tsx",
-  "src/app/solve/[address]/page.test.tsx",
-  "src/app/solve/[address]/page.tsx",
-  "src/app/solve/accept-intent.integration.test.tsx",
-  "src/app/solve/page.test.tsx",
-  "src/app/solve/page.tsx",
-  "src/app/solve/solver-registration.integration.test.tsx",
-  "src/components/ActivityFeed.tsx",
-  "src/components/CommandPalette.tsx",
-  "src/components/Footer.tsx",
-  "src/components/OnboardingHints.tsx",
-  "src/components/Skeleton.tsx",
-  "src/components/SolverHeaderCard.test.tsx",
-  "src/components/SolverHeaderCard.tsx",
-  "src/components/SolverTimeline.tsx",
-  "src/components/SwapCard.tsx",
-  "src/components/ToastViewport.tsx",
-  "src/components/WalletHydrator.test.tsx",
-  "src/components/WalletHydrator.tsx",
-  "src/hooks/useAcceptIntent.ts",
-  "src/hooks/useDismissableOverlay.ts",
-  "src/hooks/useIntent.ts",
-  "src/hooks/useIntentFeed.ts",
-  "src/hooks/useIntentStatusWatcher.ts",
-  "src/hooks/useLiveIntents.ts",
-  "src/hooks/useMyLiveIntents.ts",
-  "src/hooks/useQuote.ts",
-  "src/hooks/useSwapSubmission.ts",
-  "src/hooks/useWebSocket.test.ts",
-  "src/lib/api.test.ts",
-  "src/lib/api.ts",
-  "src/lib/config.test.ts",
-  "src/lib/config.ts",
-  "src/lib/export/export.worker.ts",
-  "src/lib/format.test.ts",
-  "src/lib/i18n/messages/en.ts",
-  "src/lib/i18n/messages/es.ts",
-  "src/lib/marketData.ts",
-  "src/lib/schemas.ts",
-  "src/lib/secureLogging.ts",
-  "src/lib/textSafety.ts",
-  "src/lib/time.ts",
-  "src/lib/types.ts",
-  "src/lib/wallet/freighterAdapter.ts",
-  "src/lib/wallet/index.ts",
-  "src/lib/wallet/types.ts",
-  "src/lib/xdrReview.test.ts",
-  "src/lib/xdrReview.ts",
-  "src/store/toast.ts",
-  "src/store/wallet.ts"
+  {
+    "path": "src/app/explore/ExplorePageClient.tsx",
+    "reason": "Leftover: library module has been restored, so this exemption can be removed."
+  },
+  {
+    "path": "src/app/layout.test.tsx",
+    "reason": "Placeholder: zero-byte test suite awaiting restoration."
+  },
+  {
+    "path": "src/app/my-intents/page.test.tsx",
+    "reason": "Placeholder: zero-byte test suite awaiting restoration."
+  },
+  {
+    "path": "src/app/my-intents/page.tsx",
+    "reason": "Placeholder: zero-byte route page awaiting restoration."
+  },
+  {
+    "path": "src/app/solve/[address]/page.test.tsx",
+    "reason": "Placeholder: zero-byte test suite awaiting restoration."
+  },
+  {
+    "path": "src/app/solve/[address]/page.tsx",
+    "reason": "Placeholder: zero-byte route page awaiting restoration."
+  },
+  {
+    "path": "src/app/solve/accept-intent.integration.test.tsx",
+    "reason": "Placeholder: zero-byte test suite awaiting restoration."
+  },
+  {
+    "path": "src/app/solve/page.test.tsx",
+    "reason": "Placeholder: zero-byte test suite awaiting restoration."
+  },
+  {
+    "path": "src/app/solve/page.tsx",
+    "reason": "Placeholder: zero-byte route page awaiting restoration."
+  },
+  {
+    "path": "src/app/solve/solver-registration.integration.test.tsx",
+    "reason": "Placeholder: zero-byte test suite awaiting restoration."
+  },
+  {
+    "path": "src/components/ActivityFeed.tsx",
+    "reason": "Placeholder: zero-byte component awaiting restoration."
+  },
+  {
+    "path": "src/components/CommandPalette.tsx",
+    "reason": "Placeholder: zero-byte component awaiting restoration."
+  },
+  {
+    "path": "src/components/Footer.tsx",
+    "reason": "Placeholder: zero-byte component awaiting restoration."
+  },
+  {
+    "path": "src/components/OnboardingHints.tsx",
+    "reason": "Leftover: component has been restored, so this exemption can be removed."
+  },
+  {
+    "path": "src/components/Skeleton.tsx",
+    "reason": "Placeholder: zero-byte component awaiting restoration."
+  },
+  {
+    "path": "src/components/SolverHeaderCard.test.tsx",
+    "reason": "Placeholder: zero-byte test suite awaiting restoration."
+  },
+  {
+    "path": "src/components/SolverHeaderCard.tsx",
+    "reason": "Placeholder: zero-byte component awaiting restoration."
+  },
+  {
+    "path": "src/components/SolverTimeline.tsx",
+    "reason": "Placeholder: zero-byte component awaiting restoration."
+  },
+  {
+    "path": "src/components/SwapCard.tsx",
+    "reason": "Placeholder: zero-byte component awaiting restoration."
+  },
+  {
+    "path": "src/components/ToastViewport.tsx",
+    "reason": "Leftover: component has been restored, so this exemption can be removed."
+  },
+  {
+    "path": "src/components/WalletHydrator.test.tsx",
+    "reason": "Placeholder: zero-byte test suite awaiting restoration."
+  },
+  {
+    "path": "src/components/WalletHydrator.tsx",
+    "reason": "Placeholder: zero-byte component awaiting restoration."
+  },
+  {
+    "path": "src/hooks/useAcceptIntent.ts",
+    "reason": "Placeholder: zero-byte hook awaiting restoration."
+  },
+  {
+    "path": "src/hooks/useDismissableOverlay.ts",
+    "reason": "Placeholder: zero-byte hook awaiting restoration."
+  },
+  {
+    "path": "src/hooks/useIntent.ts",
+    "reason": "Placeholder: zero-byte hook awaiting restoration."
+  },
+  {
+    "path": "src/hooks/useIntentFeed.ts",
+    "reason": "Placeholder: zero-byte hook awaiting restoration."
+  },
+  {
+    "path": "src/hooks/useIntentStatusWatcher.ts",
+    "reason": "Placeholder: zero-byte hook awaiting restoration."
+  },
+  {
+    "path": "src/hooks/useLiveIntents.ts",
+    "reason": "Placeholder: zero-byte hook awaiting restoration."
+  },
+  {
+    "path": "src/hooks/useMyLiveIntents.ts",
+    "reason": "Placeholder: zero-byte hook awaiting restoration."
+  },
+  {
+    "path": "src/hooks/useQuote.ts",
+    "reason": "Placeholder: zero-byte hook awaiting restoration."
+  },
+  {
+    "path": "src/hooks/useSwapSubmission.ts",
+    "reason": "Placeholder: zero-byte hook awaiting restoration."
+  },
+  {
+    "path": "src/hooks/useWebSocket.test.ts",
+    "reason": "Placeholder: zero-byte test suite awaiting restoration."
+  },
+  {
+    "path": "src/lib/api.test.ts",
+    "reason": "Placeholder: zero-byte test suite awaiting restoration."
+  },
+  {
+    "path": "src/lib/api.ts",
+    "reason": "Placeholder: zero-byte library module awaiting restoration."
+  },
+  {
+    "path": "src/lib/config.test.ts",
+    "reason": "Leftover: test suite has been restored, so this exemption can be removed."
+  },
+  {
+    "path": "src/lib/config.ts",
+    "reason": "Leftover: library module has been restored, so this exemption can be removed."
+  },
+  {
+    "path": "src/lib/export/export.worker.ts",
+    "reason": "Deliberate: web worker entry point, loaded by URL and has no exports."
+  },
+  {
+    "path": "src/lib/format.test.ts",
+    "reason": "Placeholder: zero-byte test suite awaiting restoration."
+  },
+  {
+    "path": "src/lib/i18n/messages/en.ts",
+    "reason": "Leftover: library module has been restored, so this exemption can be removed."
+  },
+  {
+    "path": "src/lib/i18n/messages/es.ts",
+    "reason": "Leftover: library module has been restored, so this exemption can be removed."
+  },
+  {
+    "path": "src/lib/marketData.ts",
+    "reason": "Placeholder: zero-byte library module awaiting restoration."
+  },
+  {
+    "path": "src/lib/schemas.ts",
+    "reason": "Leftover: library module has been restored, so this exemption can be removed."
+  },
+  {
+    "path": "src/lib/secureLogging.ts",
+    "reason": "Leftover: library module has been restored, so this exemption can be removed."
+  },
+  {
+    "path": "src/lib/textSafety.ts",
+    "reason": "Leftover: library module has been restored, so this exemption can be removed."
+  },
+  {
+    "path": "src/lib/time.ts",
+    "reason": "Placeholder: zero-byte library module awaiting restoration."
+  },
+  {
+    "path": "src/lib/types.ts",
+    "reason": "Leftover: library module has been restored, so this exemption can be removed."
+  },
+  {
+    "path": "src/lib/wallet/freighterAdapter.ts",
+    "reason": "Placeholder: zero-byte library module awaiting restoration."
+  },
+  {
+    "path": "src/lib/wallet/index.ts",
+    "reason": "Placeholder: zero-byte library module awaiting restoration."
+  },
+  {
+    "path": "src/lib/wallet/types.ts",
+    "reason": "Placeholder: zero-byte library module awaiting restoration."
+  },
+  {
+    "path": "src/lib/xdrReview.test.ts",
+    "reason": "Leftover: test suite has been restored, so this exemption can be removed."
+  },
+  {
+    "path": "src/lib/xdrReview.ts",
+    "reason": "Leftover: library module has been restored, so this exemption can be removed."
+  },
+  {
+    "path": "src/store/toast.ts",
+    "reason": "Placeholder: zero-byte store awaiting restoration."
+  },
+  {
+    "path": "src/store/wallet.ts",
+    "reason": "Placeholder: zero-byte store awaiting restoration."
+  }
 ]

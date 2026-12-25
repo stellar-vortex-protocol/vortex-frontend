@@ -18,6 +18,13 @@ export function findOrphanTests(files) {
   return files.filter((file) => TEST_LIKE.test(path.basename(file)) && !VITEST_TEST.test(file));
 }
 
+/** The source file a test-like file appears to cover: its path without the test/spec marker. */
+export function expectedSourcePath(file) {
+  const base = path.basename(file);
+  const source = base.replace(/[._-](?:tests?|specs?)(?=[._-]|$)/i, "").replace(/^(?:tests?|specs?)[._-](?=.*\.)/i, "");
+  return path.join(path.dirname(file), source);
+}
+
 function listFiles(directory) {
   if (!fs.existsSync(directory)) return [];
   return fs.readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
@@ -33,7 +40,10 @@ function main() {
 
   if (orphanTests.length > 0) {
     console.error("Test-like files use names Vitest will not discover:");
-    for (const file of orphanTests) console.error(`  - ${path.relative(root, file).replaceAll("\\", "/")}`);
+    const display = (file) => path.relative(root, file).replaceAll("\\", "/");
+    for (const file of orphanTests) {
+      console.error(`  - ${display(file)} (expected source: ${display(expectedSourcePath(file))})`);
+    }
     process.exitCode = 1;
     return;
   }
