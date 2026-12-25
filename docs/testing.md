@@ -226,32 +226,6 @@ describe("escapeCsv — fuzz properties", () => {
 
 ### Corpus
 
-When a fuzz test fails, the failing input is saved to `src/test/fuzz-corpus/` as a JSON file.  On the next `npm run test` run the corpus-replay block in each `.fuzz.test.ts` file loads those entries and replays them as ordinary unit tests, ensuring regressions are caught even without the fuzz runner.
+When a fuzz test fails, th
 
-### Running Fuzz Tests Locally
-
-```bash
-# Short run (100 iterations, fast feedback)
-npm run test
-
-# Extended run (10 000 iterations, useful for CI-like depth)
-FUZZ_RUNS=10000 npm run test
-
-# Reproducible run with a fixed seed
-FUZZ_RUNS=10000 FUZZ_SEED=42 npm run test
-```
-
-### CI
-
-A nightly scheduled job (`cron: "0 3 * * *"`) runs the extended fuzz suite with `FUZZ_RUNS=10000` and a 5-minute timeout.  The random seed used is logged in the job output for reproducibility.  Corpus artifacts are uploaded on failure.
-
-## Mock API (MSW)
-
-`src/mocks/` holds one MSW route table for the relay REST API. The same handlers
-serve the browser (`npm run dev:mock`), Vitest (`src/mocks/server.ts`, started by
-`vitest.setup.ts`) and Playwright (`getResponse` in `e2e/swap-happy-path.spec.ts`).
-
-- **Handlers:** `src/mocks/handlers.ts` (`createHandlers(scenario)`)
-- **Fixtures
-
-/* … truncated 8122 chars — edit only what you need near the top … */
+/* … truncated 1215 chars — edit only what you need near the top … */

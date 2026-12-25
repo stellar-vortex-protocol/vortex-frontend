@@ -27,7 +27,7 @@ const SAFE_FETCH_FAILURE_CODES = [
 type VerifySolverFailureCode = (typeof SAFE_FETCH_FAILURE_CODES)[number] | "invalid-response";
 type CacheEntry =
   | { at: number; ok: true; data: VerifySolverResponse }
-  | { at: number; ok: false; error: VerifySolverFailureCode };
+  | { at: number; ok: false; status: number; error: string };
 const cache = new Map<string, CacheEntry>();
 // 10 requests burst, refilling at 1 request / 6 s per client IP.
 const takeToken = createTokenBucket(10, 1 / 6);
@@ -42,6 +42,9 @@ function remember(key: string, entry: CacheEntry) {
 
 const unavailable = (error: VerifySolverFailureCode) =>
   NextResponse.json({ error }, { status: 502, headers: { "Cache-Control": "no-store" } });
+
+const errorResponse = (status: number, error: string) =>
+  NextResponse.json({ error }, { status, headers: { "Cache-Control": "no-store" } });
 
 function failureCode(error: unknown): VerifySolverFailureCode {
   const code =
@@ -65,7 +68,7 @@ async function resolveDomain(rawDomain: string): Promise<LookupResult> {
   if (cached && Date.now() - cached.at < CACHE_TTL_MS) {
     return cached.ok
       ? { ok: true, data: cached.data }
-      : { ok: false, status: 502, error: "unavailable" };
+      : { ok: false, status: cached.status, error: cached.error };
   }
 
   try {
@@ -85,7 +88,7 @@ async function resolveDomain(rawDomain: string): Promise<LookupResult> {
       domain: domain.ascii,
       code: (err as { code?: string }).code ?? "unknown",
     });
-    remember(domain.ascii, { at: Date.now(), ok: false });
+    remember(domain.ascii, { at: Date.now(), ok: false, status: 502, error: "unavailable" });
     return { ok: false, status: 502, error: "unavailable" };
   }
 }
@@ -176,19 +179,19 @@ export async function GET(req: NextRequest) {
 
   const rawDomain = batch ? batch[0] : req.nextUrl.searchParams.get("domain");
   if (!rawDomain || rawDomain.trim() === "") {
-    return NextResponse.json({ error: "missing-domain" }, { status: 400 });
+    return errorResponse(400, "missing-domain");
   }
 
   const domain: ResolvedDomain | null = normalizeDomain(rawDomain);
   if (!domain) {
-    return NextResponse.json({ error: "invalid-domain" }, { status: 400 });
+    return errorResponse(400, "invalid-domain");
   }
 
   const cached = cache.get(domain.ascii);
   if (cached && Date.now() - cached.at < CACHE_TTL_MS) {
     return cached.ok
       ? NextResponse.json(cached.data, { headers: { "Cache-Control": "public, max-age=3600" } })
-      : unavailable(cached.error);
+: errorResponse(cached.status, cached.error);
   }
 
   if (!takeToken(clientIp(req))) {
@@ -200,9 +203,21 @@ const result = await resolveDomain(rawDomain);
     return result.status === 502 ? unavailable(502) : NextResponse.json({ error: result.error }, { status: result.status });
   }
 
+  let body: string;
   try {
     const res = await safeFetch(`https://${domain.ascii}/.well-known/stellar.toml`);
-    const toml = parseStellarToml(res.body);
+    body = res.body;
+  } catch (err) {
+    secureLogger.warn("verify-solver: upstream RPC fetch failed", {
+      domain: domain.ascii,
+      code: (err as { code?: string }).code ?? "unknown",
+    });
+    remember(domain.ascii, { at: Date.now(), ok: false, status: 502, error: "upstream-rpc-error" });
+    return errorResponse(502, "upstream-rpc-error");
+  }
+
+  try {
+    const toml = parseStellarToml(body);
     const data: VerifySolverResponse = {
       domain: domain.ascii,
       domainUnicode: domain.unicode,
@@ -229,7 +244,7 @@ const solverAddress = rawAddress ?? "(no address)";
         domain: domain.ascii,
         code: failureKind,
       });
-      remember(domain.ascii, { at: Date.now(), ok: false });
+      remember(domain.ascii, { at: Date.now(), ok: false, status: 502, error: "unavailable" });
       return unavailable(502);
     }
 
@@ -240,10 +255,13 @@ const solverAddress = rawAddress ?? "(no address)";
     );
     secureLogger.warn("verify-solver: upstream returned non-2xx", {
       code: err.code,
+    });
+    secureLogger.warn("verify-solver: verification failed", {
       domain: domain.ascii,
 code: err.code,
     });
-return NextResponse.json({ valid: false }, { status: 200, headers: { "Cache-Control": "no-store" } });
+remember(domain.ascii, { at: Date.now(), ok: false, status: 422, error: "verification-failed" });
+    return errorResponse(422, "verification-failed");
   }
   return NextResponse.json(result.data, { headers: { "Cache-Control": "public, max-age=3600" } });
 }
