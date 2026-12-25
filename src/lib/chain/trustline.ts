@@ -34,13 +34,55 @@ export async function getTrustline(address: string, asset: Token, fetchImpl: typ
 
 export interface TrustlineSnapshot { state: TrustlineState; balance: string | null }
 
+interface HorizonAccountLine {
+  asset_type?: string;
+  asset_code?: string;
+  asset_issuer?: string;
+  balance?: string;
+}
+
+export interface ParsedTrustline {
+  assetType: string;
+  assetCode: string;
+  assetIssuer: string | null;
+  balance: number;
+}
+
+/**
+ * Parses Horizon account lines, skipping any line missing a required field
+ * (`balance`, `asset_code`, `asset_type`) or whose balance is not a finite number.
+ */
+export function parseTrustlines(lines: unknown): ParsedTrustline[] {
+  if (!Array.isArray(lines)) return [];
+  const parsed: ParsedTrustline[] = [];
+  for (const raw of lines) {
+    if (!raw || typeof raw !== "object") continue;
+    const line = raw as HorizonAccountLine;
+    if (typeof line.balance !== "string" || line.balance.trim() === "") continue;
+    if (typeof line.asset_code !== "string" || line.asset_code === "") continue;
+    if (typeof line.asset_type !== "string" || line.asset_type === "") continue;
+    const balance = Number(line.balance);
+    if (!Number.isFinite(balance)) continue;
+    parsed.push({
+      assetType: line.asset_type,
+      assetCode: line.asset_code,
+      assetIssuer: line.asset_issuer ?? null,
+      balance,
+    });
+  }
+  return parsed;
+}
+
 /** Trustline state plus the account's current balance (Horizon decimal string) for one asset. */
 export async function getTrustlineSnapshot(address: string, asset: Token, fetchImpl: typeof fetch = fetch): Promise<TrustlineSnapshot> {
   const isNative = asset.symbol === "XLM" || asset.contract === "native";
   try {
-    const account = (await fetchAccount(address, fetchImpl)) as { balances?: { asset_type?: string; asset_code?: string; asset_issuer?: string; balance?: string }[] };
-    const entry = (account.balances ?? []).find((balance) => isNative ? balance.asset_type === "native" : balance.asset_code === asset.symbol && (!asset.issuer || balance.asset_issuer === asset.issuer));
-    return entry ? { state: "exists", balance: entry.balance ?? null } : { state: "missing", balance: null };
+    const account = (await fetchAccount(address, fetchImpl)) as { balances?: unknown };
+    const lines = parseTrustlines(account.balances);
+    const entry = lines.find((line) => isNative
+      ? line.assetType === "native"
+      : line.assetCode === asset.symbol && (!asset.issuer || line.assetIssuer === asset.issuer));
+    return entry ? { state: "exists", balance: String(entry.balance) } : { state: "missing", balance: null };
   } catch { return { state: "unknown", balance: null }; }
 }
 
