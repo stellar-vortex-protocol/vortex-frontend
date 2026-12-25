@@ -87,7 +87,7 @@ export function useRegistrationForm() {
   const submit = useCallback((): RegistrationSubmitResult => {
     // Mark submitted so field-level errors surface in the UI, then report the outcome.
     dispatch({ type: "submit" });
-    const normalizedAddress = address.trim();
+const normalizedAddress = address.trim();
     const validAddress = Boolean(normalizedAddress) && isValidStellarAddress(normalizedAddress);
     const validBond = Boolean(bond) && Number.isFinite(bondNum) && bondNum >= MIN_BOND_USDC;
     if (!validAddress || !validBond) {
