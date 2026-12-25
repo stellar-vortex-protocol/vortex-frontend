@@ -3,6 +3,8 @@ import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 import { expect, userEvent, within } from "storybook/test";
 import { Dialog, type DialogProps } from "./Dialog";
 
+// `Dialog` portals to `document.body`, so play functions query it from there
+// rather than from the story canvas.
 function DialogDemo(props: Omit<DialogProps, "open" | "onClose"> & { triggerLabel: string }) {
   const [open, setOpen] = useState(false);
   const { triggerLabel, children, ...dialogProps } = props;
@@ -58,16 +60,17 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = {
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
+    const page = within(canvasElement.ownerDocument.body);
     const user = userEvent.setup();
 
     await step("open the dialog", async () => {
       await user.click(canvas.getByRole("button", { name: "Open dialog" }));
-      await expect(canvas.getByRole("dialog", { name: "Confirm swap" })).toBeInTheDocument();
+      await expect(page.getByRole("dialog", { name: "Confirm swap" })).toBeInTheDocument();
     });
 
     await step("Escape dismisses it and restores focus to the trigger", async () => {
       await user.keyboard("{Escape}");
-      await expect(canvas.queryByRole("dialog")).not.toBeInTheDocument();
+      await expect(page.queryByRole("dialog")).not.toBeInTheDocument();
       await expect(canvas.getByRole("button", { name: "Open dialog" })).toHaveFocus();
     });
   },
@@ -81,16 +84,17 @@ export const EscapeDisabled: Story = {
   },
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
+    const page = within(canvasElement.ownerDocument.body);
     const user = userEvent.setup();
 
     await step("open the dialog", async () => {
       await user.click(canvas.getByRole("button", { name: "Open dialog" }));
-      await expect(canvas.getByRole("dialog")).toBeInTheDocument();
+      await expect(page.getByRole("dialog")).toBeInTheDocument();
     });
 
     await step("Escape does not dismiss a destructive confirmation", async () => {
       await user.keyboard("{Escape}");
-      await expect(canvas.getByRole("dialog")).toBeInTheDocument();
+      await expect(page.getByRole("dialog")).toBeInTheDocument();
     });
   },
 };
@@ -98,18 +102,50 @@ export const EscapeDisabled: Story = {
 export const RestoresFocusToTrigger: Story = {
   play: async ({ canvasElement, step }) => {
     const canvas = within(canvasElement);
+    const page = within(canvasElement.ownerDocument.body);
     const user = userEvent.setup();
     const trigger = canvas.getByRole("button", { name: "Open dialog" });
 
     await step("open the dialog with the keyboard", async () => {
       trigger.focus();
       await user.keyboard("{Enter}");
-      await expect(canvas.getByRole("dialog", { name: "Confirm swap" })).toBeInTheDocument();
+      await expect(page.getByRole("dialog", { name: "Confirm swap" })).toBeInTheDocument();
     });
 
     await step("close via the Close button and confirm focus returns to the trigger", async () => {
-      await user.click(within(canvas.getByRole("dialog")).getByRole("button", { name: "Close" }));
-      await expect(canvas.queryByRole("dialog")).not.toBeInTheDocument();
+      await user.click(within(page.getByRole("dialog")).getByRole("button", { name: "Close" }));
+      await expect(page.queryByRole("dialog")).not.toBeInTheDocument();
+      await expect(trigger).toHaveFocus();
+    });
+  },
+};
+
+export const RestoresFocusWithAutoFocusChild: Story = {
+  args: {
+    "aria-label": "Edit amount",
+    children: (
+      <input
+        autoFocus
+        aria-label="Amount"
+        className="px-2 py-1 text-sm rounded-md border border-vx-border bg-vx-card"
+      />
+    ),
+  },
+  play: async ({ canvasElement, step }) => {
+    const canvas = within(canvasElement);
+    const page = within(canvasElement.ownerDocument.body);
+    const user = userEvent.setup();
+    const trigger = canvas.getByRole("button", { name: "Open dialog" });
+
+    await step("open the dialog; the autoFocus input takes focus", async () => {
+      trigger.focus();
+      await user.keyboard("{Enter}");
+      await expect(page.getByRole("textbox", { name: "Amount" })).toHaveFocus();
+    });
+
+    await step("Escape returns focus to the trigger, not the removed input", async () => {
+      await user.keyboard("{Escape}");
+      await expect(page.queryByRole("dialog")).not.toBeInTheDocument();
       await expect(trigger).toHaveFocus();
     });
   },

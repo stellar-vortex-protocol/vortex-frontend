@@ -190,7 +190,17 @@ export function Dialog({
   const startSentinelRef = useRef<HTMLSpanElement>(null);
   const endSentinelRef = useRef<HTMLSpanElement>(null);
   const previouslyFocusedRef = useRef<HTMLElement | null>(null);
+  const wasOpenRef = useRef(false);
   const [mounted, setMounted] = useState(false);
+
+  // Capture the trigger while rendering the closed -> open transition. An
+  // `autoFocus` child takes focus during commit, before any effect runs, so
+  // reading `document.activeElement` in the effect would record an element
+  // inside the dialog and leave nothing to restore on close.
+  if (open && !wasOpenRef.current && typeof document !== 'undefined') {
+    previouslyFocusedRef.current = document.activeElement as HTMLElement | null;
+  }
+  wasOpenRef.current = open;
 
   useEffect(() => {
     setMounted(true);
@@ -221,9 +231,6 @@ export function Dialog({
     if (!open) return;
     lockScroll();
 
-    previouslyFocusedRef.current =
-      (document.activeElement as HTMLElement | null) ?? null;
-
     const container = containerRef.current;
     const target =
       initialFocusRef?.current ??
@@ -251,7 +258,6 @@ export function Dialog({
         el.removeAttribute('aria-hidden');
       });
       const previous = previouslyFocusedRef.current;
-      previouslyFocusedRef.current = null;
       if (previous && document.contains(previous)) {
         previous.focus({ preventScroll: true });
       } else {

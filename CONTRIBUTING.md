@@ -21,7 +21,7 @@ npm run dev                # http://localhost:3000
 
 Run `npm run doctor` any time setup misbehaves. It prints a `fix:` line for each problem and exits non-zero only on blocking failures. The `.devcontainer/` config (VS Code or GitHub Codespaces) does the install, env copy and Playwright setup for you.
 
-No `vortex-backend` running? The app still builds and renders, but live data calls will fail until you start one or point `NEXT_PUBLIC_API_URL` at a backend you can reach. A shared mock-backend mode is not available yet.
+No `vortex-backend` running? The app still builds and renders, but live data calls will fail until you start one or point `NEXT_PUBLIC_API_URL` at a backend you can reach. To work without a backend, run `npm run dev:mock`, which serves the app against the in-browser mock API (see [docs/testing.md](./docs/testing.md#mock-api-msw)).
 
 ## Common Failures
 
