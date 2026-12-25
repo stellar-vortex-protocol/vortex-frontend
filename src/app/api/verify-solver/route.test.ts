@@ -4,16 +4,28 @@ import { NextRequest } from "next/server";
 // A plain function (not a spy) in the module mock: a vi.fn that rejects is
 // reported by vitest as a test error even when the route handles it.
 const { safeFetchMock, state } = vi.hoisted(() => {
-  const state = { fail: false };
+  const state: { fail: boolean; failKind: "transport" | "http-status" } = {
+    fail: false,
+    failKind: "transport",
+  };
   return { state, safeFetchMock: vi.fn() };
 });
-vi.mock("@/lib/server/safeFetch", () => ({
-  safeFetch: async (url: string) => {
-    const result = await safeFetchMock(url);
-    if (state.fail) throw Object.assign(new Error("blocked"), { code: "blocked-address" });
-    return result;
-  },
-}));
+vi.mock("@/lib/server/safeFetch", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/server/safeFetch")>();
+  return {
+    ...actual,
+    safeFetch: async (url: string) => {
+      const result = await safeFetchMock(url);
+      if (state.fail) {
+        if (state.failKind === "http-status") {
+          throw new actual.SafeFetchError("Upstream returned 404", "http-status");
+        }
+        throw new actual.SafeFetchError("blocked", "blocked-address");
+      }
+      return result;
+    },
+  };
+});
 
 const A = "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H";
 
@@ -37,6 +49,7 @@ describe("GET /api/verify-solver", () => {
   beforeEach(() => {
     safeFetchMock.mockReset();
     state.fail = false;
+    state.failKind = "transport";
   });
 
   it("rejects missing or unsafe domains without fetching", async () => {
@@ -116,6 +129,53 @@ describe("GET /api/verify-solver", () => {
     expect(await cached.json()).toEqual({ error: "blocked-address" });
     expect(safeFetchMock).toHaveBeenCalledTimes(1);
     error.mockRestore();
+  });
+
+  it("returns 200 { valid: false } when the upstream returns an HTTP error (unregistered solver)", async () => {
+    state.fail = true;
+    state.failKind = "http-status";
+    const GET = await load();
+    const res = await GET(req("unregistered.example"));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body).toEqual({ valid: false });
+  });
+
+  it("logs console.error with solver address on transport failure", async () => {
+    state.fail = true;
+    state.failKind = "transport";
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const GET = await load();
+    await GET(req("fail.example"));
+    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining("transport failure"));
+    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining("fail.example"));
+    errorSpy.mockRestore();
+  });
+
+  it("logs console.error on upstream HTTP error", async () => {
+    state.fail = true;
+    state.failKind = "http-status";
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const GET = await load();
+    await GET(req("notfound.example"));
+    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining("upstream HTTP error"));
+    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining("notfound.example"));
+    errorSpy.mockRestore();
+  });
+
+  it("includes solver address in error log when address param is provided", async () => {
+    state.fail = true;
+    state.failKind = "transport";
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const GET = await load();
+    await GET(
+      new NextRequest(
+        `http://localhost/api/verify-solver?domain=fail.example&address=${encodeURIComponent(A)}`,
+        { headers: { "x-forwarded-for": "1.1.1.1" } },
+      ),
+    );
+    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining(A));
+    errorSpy.mockRestore();
   });
 
   it("rate-limits uncached lookups per client IP", async () => {
