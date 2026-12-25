@@ -98,6 +98,24 @@ const account = (await fetchAccount(address, fetchImpl)) as { balances?: Horizon
   } catch { return { state: "unknown", balance: null }; }
 }
 
+export interface ParsedTrustlineLine { asset: string; balance: string; limit: string }
+
+/**
+ * Parses Horizon trustline lines into structured entries.
+ * Lines with a missing balance or a negative limit are treated as malformed and skipped.
+ */
+export function parseTrustlineLines(lines: string[]): ParsedTrustlineLine[] {
+  const parsed: ParsedTrustlineLine[] = [];
+  for (const line of lines) {
+    const [asset, balance, limit] = line.split(",").map((part) => part.trim());
+    if (!asset || !balance) continue;
+    const limitValue = Number(limit);
+    if (limit !== undefined && limit !== "" && (!Number.isFinite(limitValue) || limitValue < 0)) continue;
+    parsed.push({ asset, balance, limit: limit ?? "" });
+  }
+  return parsed;
+}
+
 export function buildChangeTrustXdr(sourceAddress: string, asset: Token, network: "testnet" | "mainnet" = "testnet", fee = "100") {
   if (!asset.issuer) throw new Error("Asset issuer is required to add a trustline");
   const source = new Account(sourceAddress, "0");
