@@ -31,6 +31,28 @@ Keys that start with `vortex` but are not in the registry (left over from older 
 
 The page warns when app storage exceeds 4 MB, because browsers cap storage at about 5 MB.
 
+## Adding a new key
+
+Never call `localStorage` or `sessionStorage` directly. Register the key in `STORAGE_KEYS` and read/write it through the `storage` facade in `src/lib/storage.ts`:
+
+```ts
+// src/lib/storage.ts
+STORAGE_KEYS = {
+  // ...existing keys
+  myNewKey: 'vortex:my-new-key',
+} as const;
+
+// consumer
+import { storage, STORAGE_KEYS } from '@/lib/storage';
+
+storage.set(STORAGE_KEYS.myNewKey, value);
+const value = storage.get(STORAGE_KEYS.myNewKey);
+```
+
+Direct `localStorage`/`sessionStorage` access fails lint via the `no-restricted-globals` / `no-restricted-properties` rules in the ESLint config. Run `npm run lint` to check your change.
+
+For the data-handling rules (sensitivity, retention, private mode), see [Privacy & Local Data](./privacy-and-local-data.md).
+
 ## Private mode
 
 When private mode is on, **personal** keys are written to `sessionStorage` only, and any already on disk are deleted. Preferences such as motion and column visibility still persist.

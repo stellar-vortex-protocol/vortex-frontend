@@ -12,3 +12,10 @@ request; the workflow commits regenerated images to that pull request's branch.
 CI shards the comparison across two workers. On failure, inspect the uploaded
 Playwright report and `test-results` artifact, which includes expected, actual,
 and diff images. Reviewers must approve the image changes just like source code.
+
+## Story coverage
+
+Every component should have a co-located `*.stories.tsx` file. Run
+`npm run check:story-coverage` to verify this; when components are missing a
+story, the script lists each uncovered component path (one per line) followed by
+a summary count, and exits non-zero so CI fails.

@@ -47,6 +47,10 @@ if (missing.length > 0) {
     console.error(`  expected:  ${relative(root, storyFile)}\n`);
   }
   console.error(`See ${docsPath} for the story convention.`);
+  console.error(`Missing stories for ${missing.length} component(s):`);
+  for (const { componentFile } of missing) {
+    console.error(relative(root, componentFile));
+  }
   process.exit(1);
 }
 
