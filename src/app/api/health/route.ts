@@ -5,11 +5,18 @@ import { buildInfo } from "@/lib/buildInfo";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+let totalChecks = 0;
+let failedChecks = 0;
+
 // Public build metadata and process uptime only. Never add env values, hostnames
 // or dependency details here; this endpoint is unauthenticated.
 export function GET() {
-  const status = "ok";
-  const httpStatus = status === "ok" ? 200 : 503;
+  totalChecks += 1;
+
+  const status = "ok" as const;
+  // This endpoint currently reports process liveness only; no dependency probes.
+  const healthy = status === "ok";
+  if (!healthy) failedChecks += 1;
 
   return NextResponse.json(
     {
@@ -17,12 +24,14 @@ export function GET() {
       version: buildInfo.version,
       commit: buildInfo.commit,
       uptime: Math.floor(process.uptime()),
-      ...(healthy ? {} : { failedDependencies: failed }),
+      checks: {
+        total: totalChecks,
+        failed: failedChecks,
+      },
     },
     {
       status: healthy ? 200 : 503,
       headers: { "Cache-Control": "no-store" },
     },
-    { status: httpStatus, headers: { "Cache-Control": "no-store" } },
   );
 }
