@@ -1,12 +1,17 @@
-import { describe, expect, it, vi } from "vitest";
-import { formatAmount, parseAmount } from "@/lib/decimal";
-import { applyBondOperation, isBondReadFailure } from "./state";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { formatAmount, parseAmountToStroops } from "@/lib/decimal";
+import { httpBondAdapter, mockBondAdapter } from "./adapter";
+import { applyBondOperation, assertBondLookup, bondFromLookup, isBondReadFailure } from "./state";
 import { bondFeatureMode } from "./flag";
 import { checkBondAmount, thresholdStatus } from "./validation";
 import type { BondAdapter, BondState } from "./types";
 import { getBondState } from "./adapter";
 
+const { apiFetch } = vi.hoisted(() => ({ apiFetch: vi.fn() }));
+vi.mock("@/lib/api", () => ({ apiFetch }));
+
 const state: BondState = {
+  status: "active",
   address: "G",
   bond: "100",
   locked: "20",
@@ -18,10 +23,49 @@ const state: BondState = {
 
 describe("decimal", () => {
   it("parses and formats without float drift", () => {
-    expect(formatAmount(parseAmount("0.1")! + parseAmount("0.2")!)).toBe("0.3");
-    expect(parseAmount("1.12345678")).toBeNull();
-    expect(parseAmount("-1")).toBeNull();
-    expect(parseAmount("abc")).toBeNull();
+    expect(formatAmount(parseAmountToStroops("0.1")! + parseAmountToStroops("0.2")!)).toBe("0.3");
+    expect(parseAmountToStroops("1.12345678")).toBeNull();
+    expect(parseAmountToStroops("-1")).toBeNull();
+    expect(parseAmountToStroops("abc")).toBeNull();
+  });
+});
+
+describe("getBond", () => {
+  beforeEach(() => {
+    apiFetch.mockReset();
+  });
+
+  it("returns `found` with the bond", async () => {
+    apiFetch.mockResolvedValue(state);
+    const result = await httpBondAdapter.getBond("G/1");
+    expect(apiFetch).toHaveBeenCalledWith("/solvers/G%2F1/bond");
+    expect(result).toEqual({ status: "found", bond: state });
+    expect(bondFromLookup(result)).toBe(state);
+    expect(assertBondLookup(result)).toBe(result);
+  });
+
+  it("returns `none` when the API answers 404", async () => {
+    apiFetch.mockRejectedValue(Object.assign(new Error("Not found"), { status: 404 }));
+    const result = await httpBondAdapter.getBond("G");
+    expect(result).toEqual({ status: "none" });
+    expect(bondFromLookup(result)).toBeNull();
+    expect(assertBondLookup(result)).toBe(result);
+  });
+
+  it.each([
+    ["a server error", Object.assign(new Error("rpc unavailable"), { status: 503 }), "rpc unavailable"],
+    ["a network error", new TypeError("Failed to fetch"), "Failed to fetch"],
+    ["a non-Error rejection", "boom", "Bond lookup failed."],
+  ])("returns `error` with a reason for %s", async (_name, rejection, reason) => {
+    apiFetch.mockRejectedValue(rejection);
+    const result = await httpBondAdapter.getBond("G");
+    expect(result).toEqual({ status: "error", reason });
+    expect(bondFromLookup(result)).toBeNull();
+    expect(() => assertBondLookup(result)).toThrow(reason);
+  });
+
+  it("uses the same result type in the mock adapter", async () => {
+    expect(await mockBondAdapter.getBond("G")).toMatchObject({ status: "found", bond: { address: "G" } });
   });
 });
 

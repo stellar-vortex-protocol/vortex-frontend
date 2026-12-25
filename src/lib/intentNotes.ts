@@ -1,4 +1,4 @@
-import { storage, STORAGE_KEYS } from "@/lib/storage";
+import { storage, STORAGE_KEYS, type StorageKey } from "@/lib/storage";
 
 /**
  * Local-only notes and colour tags for the connected wallet's intents (#583).
@@ -48,7 +48,7 @@ export function sanitizeIntentNotes(value: unknown): IntentNotes {
   return clean;
 }
 
-export function intentNotesKey(address: string): string {
+export function intentNotesKey(address: string): StorageKey {
   return `${STORAGE_KEYS.intentNotes.key}${address}`;
 }
 

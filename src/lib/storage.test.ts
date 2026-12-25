@@ -11,6 +11,7 @@ import {
   listEntries,
   setPrivateMode,
   storage,
+  type StorageKey,
 } from "./storage";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -84,5 +85,25 @@ describe("storage facade", () => {
     clearAll();
     expect(listEntries()).toEqual([]);
     expect(localStorage.getItem("unrelated")).toBe("keep");
+  });
+});
+
+describe("StorageKey", () => {
+  it("accepts registered keys and prefixes, and rejects everything else", () => {
+    // Checked by `npm run typecheck`: an unused @ts-expect-error is an error.
+    const accepted: StorageKey[] = ["vortex:recentChains", "vortex:columns:explore", "vortex:intent-notes:GABC"];
+    // @ts-expect-error typo in a registered key
+    const typo: StorageKey = "vortex:recentChain";
+    // @ts-expect-error a non-prefix key takes no suffix
+    const suffixed: StorageKey = "vortex:recentChains:1";
+    // @ts-expect-error arbitrary strings are not keys
+    const arbitrary: StorageKey = String("vortex:recentChains");
+    expect([...accepted, typo, suffixed, arbitrary]).toHaveLength(6);
+  });
+
+  it("still clears unregistered legacy keys", () => {
+    localStorage.setItem("vortex:legacy", "x");
+    clearKey("vortex:legacy");
+    expect(localStorage.getItem("vortex:legacy")).toBeNull();
   });
 });

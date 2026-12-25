@@ -83,6 +83,20 @@ export const STORAGE_KEYS = {
     retentionMs: null,
     owner: "src/hooks/useColumnVisibility.ts",
   },
+  leaderboardColumns: {
+    key: "vortex:leaderboard-columns",
+    purpose: "privacy.purpose.columns",
+    sensitivity: "preference",
+    retentionMs: null,
+    owner: "src/components/solve/SolverLeaderboard.tsx",
+  },
+  commandRecents: {
+    key: "vortex:command-recents",
+    purpose: "privacy.purpose.commandRecents",
+    sensitivity: "personal",
+    retentionMs: 30 * DAY,
+    owner: "src/lib/commands/recents.ts",
+  },
   motionPreference: {
     key: "vortex-motion-preference",
     purpose: "privacy.purpose.motion",
@@ -122,6 +136,21 @@ export const STORAGE_KEYS = {
 
 /** Union of the registered key names in `STORAGE_KEYS`. */
 export type StorageKeyName = keyof typeof STORAGE_KEYS;
+
+/** Name of an entry in the registry, e.g. `"recentChains"`. */
+
+type StoredKeyOf<D> = D extends { key: infer K extends string; prefix: true }
+  ? `${K}${string}`
+  : D extends { key: infer K extends string }
+    ? K
+    : never;
+
+/**
+ * A storage key the facade accepts: the exact `key` of a registry entry, or
+ * any string starting with it when the entry is a `prefix`. Unregistered keys
+ * and typos fail to compile.
+ */
+export type StorageKey = { [N in StorageKeyName]: StoredKeyOf<(typeof STORAGE_KEYS)[N]> }[StorageKeyName];
 
 const REGISTRY: readonly StorageKeyDef[] = Object.values(STORAGE_KEYS);
 
@@ -235,27 +264,30 @@ function resolveKey(name: StorageKeyName): string {
   return STORAGE_KEYS[name].key;
 }
 
+/** Untyped removal for keys discovered at runtime, including legacy ones. */
+function removeStoredKey(key: string): void {
+  safeRemove(getBackend("local"), key);
+  safeRemove(getBackend("session"), key);
+  if (key !== STORAGE_KEYS.meta.key) writeMeta((m) => void delete m[key]);
+
 export const storage = {
-  getItem(name: StorageKeyName): string | null {
+getItem(key: StorageKey): string | null {
     ensureInitialized();
     const key = resolveKey(name);
     return safeGet(backendFor(key), key);
   },
-  setItem(name: StorageKeyName, value: string): boolean {
+setItem(key: StorageKey, value: string): boolean {
     ensureInitialized();
     const key = resolveKey(name);
     const ok = safeSet(backendFor(key), key, value);
     if (ok && key !== STORAGE_KEYS.meta.key) writeMeta((m) => void (m[key] = Date.now()));
     return ok;
   },
-  removeItem(name: StorageKeyName): void {
-    const key = resolveKey(name);
-    safeRemove(getBackend("local"), key);
-    safeRemove(getBackend("session"), key);
-    if (key !== STORAGE_KEYS.meta.key) writeMeta((m) => void delete m[key]);
+removeItem(key: StorageKey): void {
+    removeStoredKey(key);
   },
-  getJSON<T>(name: StorageKeyName): T | null {
-    const raw = this.getItem(name);
+getJSON<T>(key: StorageKey): T | null {
+    const raw = this.getItem(key);
     if (!raw) return null;
     try {
       return JSON.parse(raw) as T;
@@ -263,8 +295,8 @@ export const storage = {
       return null;
     }
   },
-  setJSON(name: StorageKeyName, value: unknown): boolean {
-    return this.setItem(name, JSON.stringify(value));
+setJSON(key: StorageKey, value: unknown): boolean {
+    return this.setItem(key, JSON.stringify(value));
   },
 };
 
@@ -279,6 +311,57 @@ export interface StorageEntry {
   location: "local" | "session";
 }
 
-export function 
+export function listEntries(): StorageEntry[] {
+  const meta = readMeta();
+  const entries: StorageEntry[] = [];
+  for (const location of ["local", "session"] as const) {
+    const store = getBackend(location);
+    if (!store) continue;
+    let length = 0;
+    try {
+      length = store.length;
+    } catch {
+      continue;
+    }
+    for (let i = 0; i < length; i++) {
+      const key = store.key(i);
+      if (!key) continue;
+      const def = describeKey(key);
+      if (!def && !APP_KEY_RE.test(key)) continue;
+      const value = safeGet(store, key) ?? "";
+      entries.push({
+        key,
+        def,
+        bytes: (key.length + value.length) * 2,
+        updatedAt: meta[key] ?? null,
+        location,
+      });
+    }
+  }
+  return entries.sort((a, b) => a.key.localeCompare(b.key));
+}
 
-/* … truncated 3369 chars — edit only what you need near the top … */
+export function totalBytes(entries: StorageEntry[] = listEntries()): number {
+  return entries.reduce((sum, e) => sum + e.bytes, 0);
+}
+
+/** Purges values older than their declared retention. Returns purged keys. */
+export function enforceRetention(now: number = Date.now()): string[] {
+  const meta = readMeta();
+  const purged: string[] = [];
+  for (const entry of listEntries()) {
+    const retention = entry.def?.retentionMs;
+    const updatedAt = meta[entry.key];
+    if (retention && updatedAt !== undefined && now - updatedAt > retention) {
+      removeStoredKey(entry.key);
+      purged.push(entry.key);
+    }
+  }
+  return purged;
+}
+
+/** Exports every app-owned value as JSON. The app never stores secrets. */
+export function exportData(): { exportedAt: string; entries: Record<string, unknown> } {
+  const entries: Record<string, unknown> = {};
+  for (const entry of listEntries()) {
+    if (entry.key === STORAGE_KEYS.m

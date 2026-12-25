@@ -53,12 +53,31 @@ bucket is empty the route responds with `429` and a `Retry-After` header
 
 ## `GET /api/account-status`
 
-Query: `address` (Stellar public key).
+Reports whether a Stellar account exists on the ledger. Implemented in
+`src/app/api/account-status/route.ts` as a proxy to Horizon for the network set in
+`NEXT_PUBLIC_NETWORK` (testnet when unset or unknown).
+
+Query: `address` (Stellar public key, required).
 
 - `200` → `{ "funded": boolean }`
 - `400` → `{ "error": "invalid-address" }`
 - `429` → `{ "error": "rate-limited" }` with `Retry-After`
 - `502` → `{ "error": "unavailable" }`
+
+Success body:
+
+| Field    | Type      | Description                                                              |
+| -------- | --------- | ------------------------------------------------------------------------ |
+| `funded` | `boolean` | `true` when the account exists on the ledger, `false` when it does not.  |
+
+The queried address and the account balance are not returned.
+
+| Status | When                                                                                       |
+| ------ | ------------------------------------------------------------------------------------------ |
+| `200`  | Horizon answered. An account Horizon does not know (its `404`) is `{ "funded": false }`.   |
+| `400`  | `address` is missing or is not a valid Stellar public key.                                 |
+| `429`  | The caller used up its budget: a burst of 30 requests, refilled at one every 2 seconds. `Retry-After` is `2`. |
+| `502`  | Horizon returned any other error, was unreachable, or took longer than 5 seconds.          |
 
 ## `GET /api/federation`
 
@@ -135,6 +154,9 @@ only inspect the status code now see a non-2xx response whenever the service is 
 
 A successful response with an empty `accounts` array remains a valid result; transport and
 upstream failures return a safe failure code without exposing error details or URLs.
+
+A missing or malformed `address` is rejected with `400` and an error body instead of returning a
+`200` with an empty verdict.
 
 ## Account-status endpoint response shape
 

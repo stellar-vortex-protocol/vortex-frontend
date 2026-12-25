@@ -4,8 +4,8 @@ import { walletAdapter } from "@/lib/wallet";
 import { checkOriginTrusted } from "@/lib/wallet/assertWalletReady";
 import { decodeXdr, XdrMismatchError } from "@/lib/xdrReview";
 import { getBondAdapter } from "@/lib/bond/adapter";
-import { applyBondOperation } from "@/lib/bond/state";
-import type { BondAdapter, BondOperationKind, BondState } from "@/lib/bond/types";
+import { applyBondOperation, assertBondLookup, bondFromLookup } from "@/lib/bond/state";
+import type { BondAdapter, BondLookupResult, BondOperationKind } from "@/lib/bond/types";
 import { useWalletStore } from "@/store/wallet";
 import { useToastStore } from "@/store/toast";
 import { swrRetryConfig } from "@/hooks/useRetry";
@@ -22,19 +22,20 @@ export function useBondManagement(address: string | null, adapter?: BondAdapter)
   const resolvedAdapter = adapter ?? fallbackAdapter;
   // Keyed by address only so the bond is fetched once per address change (not on state updates).
   const key = address ? ["solver-bond", address] : null;
-  const { data, error, isLoading, mutate } = useSWR<BondState>(
+  const { data, error, isLoading, mutate } = useSWR<BondLookupResult>(
     key,
-    () => resolvedAdapter.getBond(address as string),
+async () => assertBondLookup(await adapter.getBond(address as string)),
     // Poll so concurrent tabs and partial fills (locked amount changes) reconcile.
     { refreshInterval: 30_000, ...swrRetryConfig },
   );
+  const bond = bondFromLookup(data);
   const [status, setStatus] = useState<BondFlowStatus>("idle");
   const [flowError, setFlowError] = useState<string | null>(null);
   const busy = useRef(false);
 
   const run = useCallback(
     async (kind: BondOperationKind, amount: string) => {
-      if (!address || !data || busy.current) return false;
+      if (!address || !bond || busy.current) return false;
       busy.current = true;
       setFlowError(null);
       try {
@@ -58,8 +59,14 @@ export function useBondManagement(address: string | null, adapter?: BondAdapter)
         }
 
         setStatus("submitting");
-        await mutate(resolvedAdapter.submit(address, operationId, signedXdr), {
-          optimisticData: (current) => (current ? applyBondOperation(current, kind, amount) : data),
+const submitted = adapter
+          .submit(address, operationId, signedXdr)
+          .then((next): BondLookupResult => ({ status: "found", bond: next }));
+        await mutate(submitted, {
+          optimisticData: (current) => ({
+            status: "found",
+            bond: applyBondOperation(bondFromLookup(current) ?? bond, kind, amount),
+          }),
           rollbackOnError: true,
           populateCache: true,
           revalidate: true,
@@ -79,22 +86,25 @@ export function useBondManagement(address: string | null, adapter?: BondAdapter)
         busy.current = false;
       }
     },
-    [resolvedAdapter, address, data, mutate],
+[adapter, address, bond, mutate],
   );
 
   const refresh = useCallback(() => mutate(), [mutate]);
 
   return useMemo(
     () => ({
-      bond: data ?? null,
+      /** Latest successful lookup; `null` until the first one completes. */
+      lookup: data ?? null,
+      bond,
       isLoading,
       loadError: error as Error | undefined,
       status,
       error: flowError,
       refresh,
+      refresh: () => mutate(),
       topUp: (amount: string) => run("top-up", amount),
       requestWithdrawal: (amount: string) => run("withdrawal", amount),
     }),
-    [data, error, flowError, isLoading, refresh, run, status],
+[bond, data, error, flowError, isLoading, mutate, run, status],
   );
 }

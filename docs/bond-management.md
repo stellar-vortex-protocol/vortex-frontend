@@ -30,7 +30,7 @@ All amounts are decimal strings in USDC with up to 7 decimal places. The UI pars
 GET  /solvers/:address/bond
   200 BondState { address, bond, locked, available, minimumBond, cooldownSeconds,
                   pendingWithdrawals: [{ id, amount, requestedAt, availableAt }] }
-  404 not a registered solver
+  404 not a registered solver (the UI treats this as "no bond")
 
 POST /solvers/:address/bond/top-ups        { amount } → 200 { operationId, unsignedXdr }
 POST /solvers/:address/bond/withdrawals    { amount } → 200 { operationId, unsignedXdr }
@@ -43,6 +43,14 @@ The server returns simulated, unsigned XDR. The client decodes and reviews it wi
 sign it in Freighter, then submits it. The UI applies the expected state optimistically, then replaces it
 with the returned `BondState`, or rolls back if the call fails. The page also polls every 30 s, which picks
 up changes from other tabs and from partial fills that change `locked`.
+
+`BondAdapter.getBond` never rejects. It resolves to a `BondLookupResult`, so callers narrow on `status`:
+
+| `status` | Meaning | Page |
+| --- | --- | --- |
+| `found` | The solver has a bond, in `bond` | Bond details and forms |
+| `none` | The API returned 404: no bond for this address | "No bond" message |
+| `error` | The read failed; `reason` says why | Error panel with a retry button. If a bond was already loaded, it stays on screen |
 
 ## Validation and warnings
 

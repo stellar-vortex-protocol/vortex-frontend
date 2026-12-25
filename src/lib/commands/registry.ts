@@ -61,6 +61,9 @@ export function isRegisteredCommand(id: string): boolean {
   return STATIC_NAV_COMMANDS.some((c) => c.id === id) || id in useCommandRegistry.getState().commands;
 }
 
+/** Whether a command with this id is currently registered. */
+  return Object.hasOwn(useCommandRegistry.getState().commands, id);
+
 /** Registers commands for the lifetime of the calling component. */
 export function useRegisterCommands(commands: CommandDefinition[]): void {
   useEffect(() => useCommandRegistry.getState().register(commands), [commands]);
