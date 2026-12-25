@@ -27,6 +27,36 @@ in `unavailable` after the attempt cap; `closed` once released or when the URL i
 - Late events from replaced sockets are ignored; malformed frames are silently dropped.
 - Passing `null` as the URL tears down the subscription and stays idle.
 
+## Subscription Messages
+
+On every transition to `open`, the client sends a single subscription frame listing the
+channels it wants to receive:
+
+```json
+{ "type": "subscribe", "channels": ["intents"] }
+```
+
+The server acknowledges the subscription with a matching `subscribed` frame:
+
+```json
+{ "type": "subscribed", "channels": ["intents"] }
+```
+
+Any other `type` in a server frame is ignored by the subscription handler (feed frames are
+validated separately — see below).
+
+## Error Frames
+
+When the server rejects a subscription or a frame, it sends an error frame:
+
+```json
+{ "type": "error", "code": "string", "message": "string" }
+```
+
+The client logs the `code` and `message` via `secureLogger.warn` (development only) and does
+not tear down the socket; the connection stays open and continues to receive frames. Error
+frames are never surfaced to end users.
+
 ## Feeds
 
 Both feeds subscribe to the same `NEXT_PUBLIC_WS_URL` and expect identical JSON shapes.
@@ -165,10 +195,4 @@ link it here and keep the frontend types in sync. The frontend contract is the s
 The solver open-intents board (`useOpenIntentBoard`) listens on the same `NEXT_PUBLIC_WS_URL` socket for two additional message types; all other messages are ignored by it (and these are ignored by the feed consumers).
 
 ```ts
-{ type: "intent.open";   intent: OpenIntent; serverTime?: string }
-{ type: "intent.closed"; id: string;       serverTime?: string }
-```
-
-These are server-to-client broadcasts only. The client does not send any
-WebSocket messages — it never publishes intents, subscriptions, or acks over
-the socket; all client-initiated actions go through the REST API.
+{ type: "intent.open";   intent: OpenIntent; serverTime?

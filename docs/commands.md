@@ -30,6 +30,21 @@ These commands are required by the PR template (`.github/PULL_REQUEST_TEMPLATE.m
 | `npm run check:no-empty-modules` | Flags empty or placeholder modules that should be removed or filled in. | Before opening a PR. |
 | `npm run check:single-ssrf-guard` | Ensures there is a single SSRF guard implementation rather than duplicates. | After touching network/request handling code. |
 
+## Command palette modules
+
+The command palette lives under `src/lib/commands/` and is split into:
+
+- `registry.ts` — registers commands and resolves them by id.
+- `fuzzy.ts` — scores and ranks commands against the user's query.
+- `debounce.ts` — debounces palette input before matching.
+- `recents.ts` — records recently run commands and persists them (see below).
+
+### Recent commands
+
+`src/lib/commands/recents.ts` records the commands a user has recently run from the palette so they can be surfaced first. History is capped at a fixed maximum number of entries; once the cap is reached, the oldest entries are dropped as new ones are recorded.
+
+Recents are persisted through the `storage` facade (`src/lib/storage.ts`) using a key registered in `STORAGE_KEYS`. Do not read or write `localStorage` directly from this module — the storage facade is lint-enforced. For the storage rules and key conventions, see [persisted state](./persisted-state.md).
+
 ## Troubleshooting
 
 If a check fails and you are unsure why, see the troubleshooting table in the project notes rather than duplicating it here.
