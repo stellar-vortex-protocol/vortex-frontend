@@ -37,6 +37,16 @@ export class ContributorsUpstreamError extends Error {
   }
 }
 
+export interface ContributorsPagination {
+  page: number;
+  perPage: number;
+  total: number;
+  totalPages: number;
+}
+
+export interface ContributorsPageResponse extends ContributorsResponse {
+  pagination: ContributorsPagination;
+}
 export const REPO_OWNER = "stellar-vortex-protocol";
 export const REPO_NAME = "vortex-frontend";
 export const GITHUB_CONTRIBUTORS_URL = `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/contributors?per_page=100`;
@@ -82,6 +92,32 @@ export function normalizeContributors(payload: unknown): Contributor[] {
 
 export function fallbackContributors(): Contributor[] {
   return normalizeContributors(fallbackSnapshot);
+}
+
+function positiveInt(value: string | null, fallback: number): number {
+  return value !== null && /^[1-9]\d*$/.test(value) ? Number(value) : fallback;
+}
+
+/**
+ * One page of `data`, from raw `page` / `per_page` query values. Missing or
+ * invalid values fall back to page 1 and the maximum page size (the whole
+ * list); a page past the end is clamped to the last one.
+ */
+export function paginateContributors(
+  data: ContributorsResponse,
+  rawPage: string | null,
+  rawPerPage: string | null,
+): ContributorsPageResponse {
+  const perPage = Math.min(positiveInt(rawPerPage, MAX_CONTRIBUTORS), MAX_CONTRIBUTORS);
+  const total = data.contributors.length;
+  const totalPages = Math.max(1, Math.ceil(total / perPage));
+  const page = Math.min(positiveInt(rawPage, 1), totalPages);
+  const start = (page - 1) * perPage;
+  return {
+    contributors: data.contributors.slice(start, start + perPage),
+    source: data.source,
+    pagination: { page, perPage, total, totalPages },
+  };
 }
 
 let lastGood: Contributor[] | null = null;

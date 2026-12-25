@@ -1,5 +1,11 @@
-import { getGovernanceProposals } from '@/lib/governanceStore';
-import { filterArchiveProposals, type ArchiveSearchParams } from '@/lib/governanceArchive';
+import { getGovernanceProposals } from "@/lib/governanceStore";
+import {
+  archiveProposalQuery,
+  buildArchiveCsv,
+  filterArchiveProposals,
+  type ArchiveSearchParams,
+} from "@/lib/governanceArchive";
+import { DEFAULT_LOCALE, translate } from "@/lib/i18n";
 
 const CSV_HEADER = 'id,title,status,category,votesFor,votesAgainst,votesAbstain,createdAt';
 
@@ -32,20 +38,41 @@ function toCsvRow(p: {
     .join(',');
 }
 
+function badRequest(error: string): Response {
+  return Response.json({ error }, { status: 400 });
+}
+
 export async function GET(request: Request): Promise<Response> {
   const url = new URL(request.url);
+  const sp = url.searchParams;
+  const from = parseDateParam(sp.get("from"));
+  const to = parseDateParam(sp.get("to"));
+  if (from === null || to === null) {
+    return badRequest(translate(DEFAULT_LOCALE, "governance.archive.export.invalidDate"));
+  }
+  if (from !== undefined && to !== undefined && from > to) {
+    return badRequest(translate(DEFAULT_LOCALE, "governance.archive.export.invertedRange"));
+  }
+  const params: ArchiveSearchParams = {};
+  for (const key of ["status", "category", "from", "to", "q", "sort"] as const) {
+    const value = sp.get(key);
+    if (value !== null) params[key] = value;
+  }
   const searchParams: ArchiveSearchParams = Object.fromEntries(url.searchParams.entries());
 
   const encoder = new TextEncoder();
 
-  const stream = new ReadableStream<Uint8Array>({
+const stream = new ReadableStream<Uint8Array>({
     start(controller) {
       controller.enqueue(encoder.encode(`${CSV_HEADER}\n`));
     },
     async pull(controller) {
       // Read the archive source lazily and stream rows as they are produced
       // rather than concatenating the whole payload into one string.
-      const proposals = filterArchiveProposals(getGovernanceProposals(), searchParams);
+      const proposals = filterArchiveProposals(
+        getGovernanceProposals(archiveProposalQuery(params)),
+        searchParams,
+      );
       for (const p of proposals) {
         controller.enqueue(encoder.encode(`${toCsvRow(p)}\n`));
       }

@@ -1,5 +1,5 @@
 import { buildCsv } from "./csv";
-import type { GovernanceProposal } from "./governanceStore";
+import type { GovernanceProposal, GovernanceProposalQuery } from "./governanceStore";
 
 /**
  * Shared filtering/sorting for the governance archive. Both the HTML page and
@@ -44,25 +44,38 @@ function parseDate(value?: string): number | null {
   return Number.isNaN(ts) ? null : ts;
 }
 
-/** Date bounds for the fetch; unparseable values are ignored (no bound). */
-export function archiveDateRange(params: ArchiveSearchParams): { from?: string; to?: string } {
-  const range: { from?: string; to?: string } = {};
-  if (parseDate(params.from) !== null) range.from = params.from;
-  if (parseDate(params.to) !== null) range.to = params.to;
-  return range;
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * The part of the archive filters the data source applies: status and date
+ * range. Both the page and the CSV export fetch with this query. Unknown
+ * statuses and unparseable dates are ignored (no bound). A date-only `to`, as
+ * sent by `<input type="date">`, covers that whole UTC day.
+ */
+export function archiveProposalQuery(params: ArchiveSearchParams): GovernanceProposalQuery {
+  const query: GovernanceProposalQuery = {};
+  const status = parseStatus(params.status);
+  if (status !== "all") query.status = status;
+  if (parseDate(params.from) !== null) query.from = params.from;
+  if (params.to && parseDate(params.to) !== null) {
+    query.to = DATE_ONLY.test(params.to) ? `${params.to}T23:59:59.999Z` : params.to;
+  }
+  return query;
 }
 
+/**
+ * Applies the filters the data source does not support (category and text
+ * search) and sorts. Expects proposals fetched with `archiveProposalQuery`.
+ */
 export function filterArchiveProposals(
   all: readonly GovernanceProposal[],
   params: ArchiveSearchParams,
 ): GovernanceProposal[] {
-  const status = parseStatus(params.status);
   const category = params.category?.trim() || "all";
   const query = params.q?.trim().toLowerCase() ?? "";
   const sort = params.sort === "oldest" ? "oldest" : "newest";
 
   const filtered = all.filter((p) => {
-    if (status !== "all" && p.status !== status) return false;
     if (category !== "all" && p.category !== category) return false;
     if (query && !`${p.title} ${p.description ?? ""}`.toLowerCase().includes(query)) return false;
     return true;

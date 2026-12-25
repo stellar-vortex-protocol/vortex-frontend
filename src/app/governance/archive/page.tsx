@@ -5,6 +5,7 @@ import { BarChart } from '@/components/charts';
 import { ProposalStatusChip } from '@/components/ProposalStatusChip';
 import {
   ARCHIVE_STATUSES as STATUSES,
+  archiveProposalQuery,
   filterArchiveProposals,
   parseStatus,
   type ArchiveSearchParams,
@@ -45,7 +46,10 @@ export default async function GovernanceArchivePage({
   const sort = searchParams.sort === 'oldest' ? 'oldest' : 'newest';
   const page = parsePage(searchParams.page);
 
-  const filtered = filterArchiveProposals(getGovernanceProposalList(), searchParams);
+const filtered = filterArchiveProposals(
+    getGovernanceProposals(archiveProposalQuery(searchParams)),
+    searchParams,
+  );
 
   const timeline = bucketProposalsByMonth(filtered);
 

@@ -3,6 +3,7 @@ import {
   __resetContributorsCache,
   getContributors,
   normalizeContributors,
+  paginateContributors,
 } from "@/lib/contributors";
 
 function response(body: unknown, status = 200) {
@@ -58,13 +59,45 @@ describe("contributors fetcher", () => {
     expect(res.contributors[0]!.login).toBe("alice");
   });
 
+  it("route GET returns only the requested page with pagination metadata", async () => {
+    const users = Array.from({ length: 5 }, (_, i) => ({ login: `user${i + 1}`, contributions: 1, type: "User" }));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response(users)));
+    const { GET } = await import("./route");
+    const res = await GET(new Request("http://localhost/api/contributors?page=2&per_page=2"));
+    const body = await res.json();
+    expect(body.contributors.map((c: { login: string }) => c.login)).toEqual(["user3", "user4"]);
+    expect(body.pagination).toEqual({ page: 2, perPage: 2, total: 5, totalPages: 3 });
+    vi.unstubAllGlobals();
+  });
+
+  it("clamps pages past the end and ignores invalid pagination values", () => {
+    const contributors = normalizeContributors(
+      Array.from({ length: 3 }, (_, i) => ({ login: `user${i + 1}`, contributions: 1 })),
+    );
+    const data = { contributors, source: "live" as const };
+    expect(paginateContributors(data, "9", "2")).toMatchObject({
+      contributors: [{ login: "user3" }],
+      pagination: { page: 2, totalPages: 2 },
+    });
+    for (const bad of [null, "", "0", "-1", "1.5", "abc"]) {
+      const out = paginateContributors(data, bad, bad);
+      expect(out.contributors).toHaveLength(3);
+      expect(out.pagination).toEqual({ page: 1, perPage: 100, total: 3, totalPages: 1 });
+    }
+    expect(paginateContributors(data, "1", "5000").pagination.perPage).toBe(100);
+    expect(paginateContributors({ contributors: [], source: "live" }, "3", "2").pagination).toMatchObject({
+      page: 1,
+      totalPages: 1,
+    });
+  });
+
   it("route GET returns JSON with cache headers", async () => {
-    __resetContributorsCache();
+__resetContributorsCache();
     const fetchImpl = vi.fn().mockResolvedValue(response(good));
     vi.stubGlobal("fetch", fetchImpl);
     const { GET, __resetContributorsRouteCache } = await import("./route");
     __resetContributorsRouteCache();
-    const res = await GET();
+    const res = await GET(new Request("http://localhost/api/contributors"));
     expect(res.headers.get("Cache-Control")).toContain("s-maxage=3600");
     expect((await res.json()).contributors[0].login).toBe("alice");
     vi.unstubAllGlobals();

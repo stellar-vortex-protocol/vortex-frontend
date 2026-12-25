@@ -4,6 +4,7 @@ import {
   ContributorsUpstreamError,
   fetchContributorsFromGitHub,
   getContributors,
+  paginateContributors,
   type ContributorsResponse,
 } from "@/lib/contributors";
 
@@ -20,9 +21,15 @@ export function __resetContributorsRouteCache(): void {
   cache = null;
 }
 
-export async function GET() {
-if (cache && cache.expiresAt > Date.now()) {
-    return NextResponse.json(cache.data, {
+export async function GET(request: Request) {
+  const { searchParams } = new URL(request.url);
+  if (cache && cache.expiresAt > Date.now()) {
+    const data = paginateContributors(
+      cache.data,
+      searchParams.get("page"),
+      searchParams.get("per_page"),
+    );
+    return NextResponse.json(data, {
       headers: {
         "Cache-Control": `public, s-maxage=${CONTRIBUTORS_REVALIDATE_SECONDS}, stale-while-revalidate=86400, stale-if-error=86400`,
         "X-Contributors-Cache": "hit",
@@ -37,7 +44,12 @@ if (cache && cache.expiresAt > Date.now()) {
       cache = { data, expiresAt: Date.now() + CACHE_TTL_MS };
     }
 
-    return NextResponse.json(data, {
+    const paginated = paginateContributors(
+      data,
+      searchParams.get("page"),
+      searchParams.get("per_page"),
+    );
+    return NextResponse.json(paginated, {
       headers: {
         "Cache-Control": `public, s-maxage=${CONTRIBUTORS_REVALIDATE_SECONDS}, stale-while-revalidate=86400, stale-if-error=86400`,
         "X-Contributors-Cache": "miss",
@@ -50,4 +62,5 @@ if (cache && cache.expiresAt > Date.now()) {
     console.error("GitHub contributors request failed", { status, message });
     return NextResponse.json({ error: "unavailable" }, { status: 502 });
   }
+}
 }
