@@ -377,7 +377,6 @@ export function DataTable<T>({
         aria-labelledby={ariaLabelledBy}
         aria-rowcount={totalRows}
         className={className}
-        onKeyDown={nav.onKeyDown}
       >
         {caption ? <caption>{caption}</caption> : null}
         <thead>
@@ -413,22 +412,32 @@ export function DataTable<T>({
             })}
           </tr>
         </thead>
-        <tbody>
+{/* Scoped to the body: on <table> it would also catch Enter/Space from the
+            header sort buttons and preventDefault() their native activation. */}
+        <tbody onKeyDown={nav.onKeyDown}>
           {renderedRows.map((row, localIndex) => {
             const rowIndex = rowStartIndex + localIndex;
             const rowKey = getRowKey(row, rowIndex);
             const isSelected = selectedKeys?.has(rowKey) ?? false;
-            const cells = visibleColumns.map((column, colIndex) => (
-              <td
-                key={column.id}
-                ref={nav.cellRef(localIndex, colIndex)}
-                tabIndex={nav.tabIndexFor(localIndex, colIndex)}
-                style={{ textAlign: column.align ?? 'start' }}
-                className={column.className}
-              >
-                {column.accessor(row, rowIndex)}
-              </td>
-            ));
+            const selected = selectable && selectedKeys?.has(rowKey);
+            const cells = visibleColumns.map((column, colIndex) => {
+              const align = column.align ?? 'start';
+              const cellClass = [alignClass[align], column.className]
+                .filter(Boolean)
+                .join(' ');
+              return (
+                <td
+                  key={column.id}
+                  role={role === 'grid' ? 'gridcell' : undefined}
+                  ref={role === 'grid' ? nav.cellRef(localIndex, colIndex) : undefined}
+                  tabIndex={role === 'grid' ? nav.tabIndexFor(localIndex, colIndex) : undefined}
+                  style={{ textAlign: align }}
+                  className={cellClass || undefined}
+                >
+                  {column.accessor(row, rowIndex)}
+                </td>
+              );
+            });
             const rowProps: React.HTMLAttributes<HTMLTableRowElement> = {
               'aria-selected': selectable ? isSelected : undefined,
               'aria-rowindex': rowIndex + 1,

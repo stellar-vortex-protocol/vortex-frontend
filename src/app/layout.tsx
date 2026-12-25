@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import "./globals.css";
+import { AnnouncerProvider } from "@/components/Announcer";
+import { RouteAnnouncer } from "@/components/RouteAnnouncer";
 import { WalletHydrator } from "@/components/WalletHydrator";
 import { ToastViewport } from "@/components/ToastViewport";
 import { IntentStatusWatcher } from "@/components/IntentStatusWatcher";
@@ -161,16 +163,19 @@ export default async function RootLayout({
         </a>
         <I18nProvider locale={locale}>
           <MockApiGate>
-            <GlobalErrorCapture />
-            <WalletHydrator />
-            <IntentStatusWatcher />
-            <main id="main-content" tabIndex={-1}>
-              {children}
-            </main>
-            <CommandPalette />
-            <ToastViewport />
-            <ConnectivityBanner />
-            <OriginTrustBanner />
+            <AnnouncerProvider>
+              <GlobalErrorCapture />
+              <WalletHydrator />
+              <IntentStatusWatcher />
+              <RouteAnnouncer />
+              <main id="main-content" tabIndex={-1} className="focus:outline-none">
+                {children}
+              </main>
+              <CommandPalette />
+              <ToastViewport />
+              <ConnectivityBanner />
+              <OriginTrustBanner />
+            </AnnouncerProvider>
           </MockApiGate>
         </I18nProvider>
       </body>

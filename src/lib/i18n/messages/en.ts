@@ -72,6 +72,18 @@ export const en = {
   "privacy.purpose.meta": "Records when each value was last updated.",
 
   "solve.deadline.expired": "Expired",
+  "solve.leaderboard.title": "Active Solvers",
+  "solve.leaderboard.error": "Failed to load leaderboard.",
+  "solve.leaderboard.empty": "No active solvers yet.",
+  "solve.leaderboard.volume": "Volume",
+  "solve.leaderboard.fills": "Fills",
+  "solve.leaderboard.success": "Success %",
+  "solve.leaderboard.avgTime": "Avg time",
+  "solve.leaderboard.sort.name": "Name",
+  "solve.leaderboard.sortLabel": "Sort solvers",
+  "solve.leaderboard.sortBy": "Sort by {field}",
+  "solve.leaderboard.sortByAscending": "Sort by {field}, currently ascending",
+  "solve.leaderboard.sortByDescending": "Sort by {field}, currently descending",
 
   "wave.breadcrumb": "Wave Tracker",
   "wave.eyebrow": "Drips Wave",

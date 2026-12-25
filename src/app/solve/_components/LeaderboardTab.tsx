@@ -69,12 +69,18 @@ export function LeaderboardTab({ id, labelledBy }: LeaderboardTabProps = {}) {
         <div className="flex flex-wrap items-center gap-1" role="group" aria-label={t("solve.leaderboard.sortLabel")}>
           {SORT_FIELDS.map(({ field, label }) => {
             const active = sortField === field;
+            const sortKey: MessageKey = !active
+              ? "solve.leaderboard.sortBy"
+              : sortDirection === "asc"
+                ? "solve.leaderboard.sortByAscending"
+                : "solve.leaderboard.sortByDescending";
             return (
               <button
                 key={field}
                 type="button"
                 onClick={() => handleSort(field)}
                 aria-pressed={active}
+                aria-label={t(sortKey, { field: t(label) })}
                 className={`px-2 py-1 rounded text-[11px] border transition-colors ${
                   active
                     ? "bg-vx-sage-bg text-vx-sage border-vx-sage/30"
