@@ -36,6 +36,41 @@ export function filtersFromShareState(state: AnalyticsShareState | null): Analyt
   };
 }
 
+/** Typed result of parsing a date range from query parameters. */
+export type DateRangeParseResult =
+  | { ok: true; filters: AnalyticsFilters }
+  | { ok: false; error: string };
+
+/**
+ * Parse the date range from query parameters. Both bounds are required: a
+ * missing start or end date is reported as a typed validation error rather
+ * than falling back to an open-ended range.
+ */
+export function parseDateRange(params: {
+  from?: string;
+  to?: string;
+  chain?: string;
+  token?: string;
+}): DateRangeParseResult {
+  const from = clean(params.from);
+  const to = clean(params.to);
+  if (!from) {
+    return { ok: false, error: "Missing start date (from)" };
+  }
+  if (!to) {
+    return { ok: false, error: "Missing end date (to)" };
+  }
+  return {
+    ok: true,
+    filters: {
+      from,
+      to,
+      chain: clean(params.chain),
+      token: clean(params.token),
+    },
+  };
+}
+
 /** Build the share state that encodes the active filters. */
 export function filtersToShareState(filters: AnalyticsFilters): AnalyticsShareState {
   const state: AnalyticsShareState = {};

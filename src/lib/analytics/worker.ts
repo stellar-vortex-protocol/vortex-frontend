@@ -22,10 +22,17 @@ import {
   type AnalyticsSnapshot,
   type IntentLike,
 } from './aggregator';
+import { parseAnalyticsFilters, type AnalyticsFilterResult } from './filters';
 
 /** Messages the main thread can post to the worker. */
 export type AnalyticsWorkerRequest =
-  | { type: 'init'; id: number; intents: IntentLike[]; options?: AnalyticsOptions }
+  | {
+      type: 'init';
+      id: number;
+      intents: IntentLike[];
+      options?: AnalyticsOptions;
+      filters?: Record<string, string | string[] | undefined>;
+    }
   | { type: 'apply'; id: number; delta: AnalyticsDelta }
   | { type: 'snapshot'; id: number };
 
@@ -71,6 +78,21 @@ function serialiseSnapshot(id: number): AnalyticsSnapshot {
   return snapshot;
 }
 
+/**
+ * Validates any filters carried by a request. Returns the parsed filter result
+ * when validation fails so the caller can post a typed error response instead
+ * of proceeding with an incomplete (e.g. open-ended) date range.
+ */
+function validateFilters(
+  request: AnalyticsWorkerRequest,
+): AnalyticsFilterResult | null {
+  if (request.type !== 'init' || !request.filters) {
+    return null;
+  }
+  const result = parseAnalyticsFilters(request.filters);
+  return result.ok ? null : result;
+}
+
 function handle(request: AnalyticsWorkerRequest): AnalyticsSnapshot {
   switch (request.type) {
     case 'init': {
@@ -103,6 +125,15 @@ const scope = self as unknown as WorkerScope;
 scope.onmessage = (event) => {
   const request = event.data;
   try {
+    const invalid = validateFilters(request);
+    if (invalid) {
+      scope.postMessage({
+        type: 'error',
+        id: request.id,
+        message: invalid.error.message,
+      });
+      return;
+    }
     const snapshot = handle(request);
     scope.postMessage({ type: 'result', id: request.id, snapshot });
   } catch (error) {
