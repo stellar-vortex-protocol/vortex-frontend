@@ -7,6 +7,7 @@ import type { MessageKey } from "@/lib/i18n";
 import { useTranslation } from "@/lib/i18n/I18nProvider";
 import { STORAGE_KEYS, type StorageWriteError } from "@/lib/storage";
 import { sanitizeText } from "@/lib/textSafety";
+import { PROPOSAL_TITLE_MAX_LENGTH } from "@/lib/contractSpecs";
 import { ProposalPreviewCard } from "../ProposalPreviewCard";
 
 type Draft = {
@@ -67,7 +68,11 @@ export function ProposalDraftClient() {
     };
   }, [draft]);
 
-  const valid = proposal.title.length > 0 && proposal.description.length > 0 && proposal.category.length > 0
+  const titleLength = draft.title.length;
+  const titleRemaining = PROPOSAL_TITLE_MAX_LENGTH - titleLength;
+  const titleTooLong = titleLength > PROPOSAL_TITLE_MAX_LENGTH;
+
+  const valid = proposal.title.length > 0 && !titleTooLong && proposal.description.length > 0 && proposal.category.length > 0
     && (!draft.includeBondChange || (Number(draft.currentBond) >= 0 && Number(draft.proposedBond) >= 0));
 
   function update<K extends keyof Draft>(key: K, value: Draft[K]) {
@@ -103,7 +108,24 @@ export function ProposalDraftClient() {
     <form className="card space-y-5 p-5 sm:p-6" onSubmit={(event) => { event.preventDefault(); if (valid) setPreviewing(true); }}>
       <label className="block space-y-2 text-sm text-vx-text">
         <span className="font-semibold">Title</span>
-        <input required value={draft.title} onChange={(event) => update("title", event.target.value)} className="w-full rounded-lg border border-vx-border bg-vx-surface px-3 py-2" />
+        <input
+          required
+          value={draft.title}
+          onChange={(event) => update("title", event.target.value)}
+          aria-describedby="proposal-title-count"
+          aria-invalid={titleTooLong}
+          className="w-full rounded-lg border border-vx-border bg-vx-surface px-3 py-2"
+        />
+        <span
+          id="proposal-title-count"
+          role="status"
+          aria-live="polite"
+          className={`block text-xs ${titleTooLong ? "text-vx-danger" : "text-vx-muted"}`}
+        >
+          {titleTooLong
+            ? `${Math.abs(titleRemaining)} character${Math.abs(titleRemaining) === 1 ? "" : "s"} over the ${PROPOSAL_TITLE_MAX_LENGTH} character limit`
+            : `${titleRemaining} character${titleRemaining === 1 ? "" : "s"} remaining (max ${PROPOSAL_TITLE_MAX_LENGTH})`}
+        </span>
       </label>
       <label className="block space-y-2 text-sm text-vx-text">
         <span className="font-semibold">Description</span>

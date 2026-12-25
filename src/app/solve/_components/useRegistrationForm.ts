@@ -23,7 +23,20 @@ const INITIAL: FormState = { address: "", bond: "", submitted: false };
 /** Discriminated result returned by `submit` so callers can tell success from failure. */
 export type RegistrationSubmitResult =
   | { ok: true; address: string; bond: string }
-  | { ok: false; addressError: string | null; bondError: string | null };
+  | { ok: false; addressError: string | null; bondError: string | null; errorMessage?: string | null };
+
+const DEFAULT_SUBMIT_ERROR = "Registration failed";
+
+/** Extracts only the message field from an unknown thrown value, never a stack trace. */
+export function extractSubmitErrorMessage(error: unknown): string {
+  if (error && typeof error === "object" && "message" in error) {
+    const message = (error as { message?: unknown }).message;
+    if (typeof message === "string" && message.trim().length > 0) {
+      return message;
+    }
+  }
+  return DEFAULT_SUBMIT_ERROR;
+}
 
 export function registrationReducer(state: FormState, action: FormAction): FormState {
   switch (action.type) {
@@ -102,6 +115,27 @@ const normalizedAddress = address.trim();
     return { ok: true, address: normalizedAddress, bond };
   }, [address, bond, bondNum, t]);
 
+  /** Wraps an async submission so failures surface the wallet/RPC message instead of a fixed string. */
+  const submitWithErrorHandling = useCallback(
+    async (submitFn: () => Promise<void>): Promise<RegistrationSubmitResult> => {
+      const result = submit();
+      if (!result.ok) return result;
+      try {
+        await submitFn();
+        return result;
+      } catch (error) {
+        // Keep the form in its error state (fields untouched) so the user can retry.
+        return {
+          ok: false,
+          addressError: null,
+          bondError: null,
+          errorMessage: extractSubmitErrorMessage(error),
+        };
+      }
+    },
+    [submit],
+  );
+
   return {
     address,
     bond,
@@ -112,6 +146,7 @@ const normalizedAddress = address.trim();
     setBond,
     markSubmitted,
     submit,
+    submitWithErrorHandling,
     reset: useCallback(() => {
       dispatch({ type: "reset" });
       clearDraft();

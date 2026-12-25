@@ -71,4 +71,40 @@ describe("useRegistrationForm", () => {
     expect(submission!.ok).toBe(false);
     expect(result.current.addressError).toBe("solve.register.validation.invalidAddress");
   });
+
+  it('surfaces the underlying error message when submission fails', async () => {
+    const onSubmit = jest.fn().mockRejectedValue(new Error('User declined'));
+    const { result } = renderHook(() => useRegistrationForm(onSubmit));
+
+    act(() => {
+      result.current.setAddress(VALID_ADDRESS);
+      result.current.setName('Solver');
+    });
+
+    let ok = true;
+    await act(async () => {
+      ok = await result.current.submit();
+    });
+
+    expect(ok).toBe(false);
+    expect(result.current.error).toBe('User declined');
+  });
+
+  it('falls back to the default message when the error has no message', async () => {
+    const onSubmit = jest.fn().mockRejectedValue(new Error(''));
+    const { result } = renderHook(() => useRegistrationForm(onSubmit));
+
+    act(() => {
+      result.current.setAddress(VALID_ADDRESS);
+      result.current.setName('Solver');
+    });
+
+    let ok = true;
+    await act(async () => {
+      ok = await result.current.submit();
+    });
+
+    expect(ok).toBe(false);
+    expect(result.current.error).toBe('Registration failed');
+  });
 });
