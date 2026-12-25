@@ -57,6 +57,7 @@ Mirrors the baseline Definition of Done. Every PR should pass:
 - [ ] New interactive UI is keyboard-operable, has visible focus and ARIA semantics, and works in dark and light palettes (`src/app/globals.css`)
 - [ ] UI changes include before/after screenshots (desktop and ~400px mobile); behaviour changes include a recording or test output
 - [ ] Docs under `docs/` (and `README.md` if routes, scripts or env vars changed) are updated
+- [ ] New error paths follow the [error handling conventions](./docs/error-monitoring.md#handling-errors-in-new-code) (never catch-and-ignore, log the operation and identifier, rethrow when the caller can act)
 - [ ] No secrets committed; env changes are reflected in `.env.example` and pass `npm run check:env`
 
 ## Good First Review (for maintainers)

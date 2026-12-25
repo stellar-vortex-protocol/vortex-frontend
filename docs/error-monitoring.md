@@ -105,3 +105,33 @@ to another service or raise alerts.
 **Responses.** Every `POST` gets an empty `204`. Malformed JSON and bodies longer
 than 8192 characters are dropped without being logged, so a `204` does not mean
 that a report was recorded.
+
+## Handling errors in new code
+
+When you add a `try`/`catch` (or a `.catch()` handler), follow the conventions
+the existing code already uses:
+
+1. **Never catch and ignore.** Every `catch` block must either log the failure
+   or rethrow it. An empty `catch {}` or a bare `console.error(error)` with no
+   context hides failures from operators and from callers.
+2. **Include the operation and identifier in the log line.** Say what was being
+   attempted and which record or request it concerned, e.g. the intent id, the
+   solver address, or the CSP report endpoint. This matches the boundaries in
+   `src/app/error.tsx` (which log the error alongside the segment they protect),
+   the handler in `src/app/api/csp-report/route.ts`, and the Horizon client in
+   `src/lib/chain/horizon.ts` (which logs the failing request path).
+3. **Rethrow when the caller can act on the failure.** If the caller can retry,
+   show guidance, or fall back to another path, let the error propagate (or
+   rethrow it after logging) instead of returning a silent default. Only swallow
+   an error when the failure is genuinely non-actionable for the caller, and
+   still log it.
+
+```ts
+try {
+  const intent = await loadIntent(intentId);
+  return intent;
+} catch (error) {
+  console.error(`loadIntent failed for intent ${intentId}`, error);
+  throw error; // the caller renders a retryable fallback
+}
+```
