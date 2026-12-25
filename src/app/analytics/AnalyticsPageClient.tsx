@@ -29,7 +29,7 @@ import {
   type AnalyticsShareState,
 } from "@/lib/export/analyticsExport";
 import { downloadBlob, svgToPng } from "@/lib/export/svgToPng";
-import { downloadCsv } from "@/lib/csv";
+import { startExport } from "@/lib/export/runner";
 import { secureLogger } from "@/lib/secureLogging";
 import { useTranslation } from "@/lib/i18n/I18nProvider";
 import { Tooltip } from "@/components/Tooltip";
@@ -959,6 +959,11 @@ export default function AnalyticsPageClient() {
         ? `Partial dataset: latest ${analytics.datasetSize} intents only`
         : "Full dataset loaded",
     });
+void startExport({ format: "csv", filename: `vortex-analytics-${today}.csv`, csv }).catch(
+      (err) => {
+        secureLogger.error("CSV export failed", err);
+      },
+    );
   }, [analytics]);
 
   const handleCsvExport = useCallback(() => {
@@ -977,7 +982,11 @@ export default function AnalyticsPageClient() {
         const bg = theme === "light" ? "#ffffff" : "#0f1117";
         const blob = await svgToPng(svgEl as SVGSVGElement, { background: bg });
         const today = new Date().toISOString().slice(0, 10);
-        downloadBlob(blob, `vortex-analytics-${today}.png`);
+        await startExport({
+          format: "png",
+          filename: `vortex-analytics-${today}.png`,
+          blob,
+        });
       } catch (err) {
         secureLogger.error("PNG export failed", err);
       }
@@ -991,6 +1000,21 @@ export default function AnalyticsPageClient() {
       secureLogger.error("Failed to copy shareable link", err);
     });
   }, []);
+
+  const [dimension, setDimension] = useState<ShareDimension>("srcChain");
+  const [normalized, setNormalized] = useState(false);
+  const shareSeries = useMemo(
+    () => computeShareSeries(deferredAnalytics, dimension),
+    [deferredAnalytics, dimension],
+  );
+  const topMovers: TopMover[] = useMemo(
+    () => computeTopMovers(deferredAnalytics),
+    [deferredAnalytics],
+  );
+  const concentration: ConcentrationResult = useMemo(
+    () => computeConcentration(deferredAnalytics),
+    [deferredAnalytics],
+  );
 
   if (isLoading && intents.length === 0) {
     return (

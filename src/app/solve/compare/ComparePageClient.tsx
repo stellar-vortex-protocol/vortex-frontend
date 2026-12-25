@@ -1,12 +1,12 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Nav } from "@/components/Nav";
 import { Footer } from "@/components/Footer";
 import { EmptyState } from "@/components/EmptyState";
-import { useSolvers } from "@/hooks/useSolvers";
+
 import { useIntentFeed } from "@/hooks/useIntentFeed";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import { useTranslation } from "@/lib/i18n/I18nProvider";
@@ -50,16 +50,56 @@ export function ComparePageClient() {
     () => parseCompareParams(COMPARE_PARAMS.map((k) => params.get(k))),
     [params],
   );
-  const { solvers: all, isLoading, error } = useSolvers();
   const { items } = useIntentFeed();
   const { copy, copied } = useCopyToClipboard();
 
   // Copies the current URL as-is; richer share-state encoding is out of scope (#26).
   const copyLink = () => copy(window.location.href, t("compare.linkCopied"));
 
+  const [statsByAddress, setStatsByAddress] = useState<Record<string, Solver>>({});
+  const [isLoading, setIsLoading] = useState(addresses.length > 0);
+  const [error, setError] = useState<Error | null>(null);
+
+  const addressesKey = addresses.join(",");
+
+  useEffect(() => {
+    if (addresses.length === 0) {
+      setStatsByAddress({});
+      setIsLoading(false);
+      setError(null);
+      return;
+    }
+    let cancelled = false;
+    setIsLoading(true);
+    setError(null);
+    fetch(`/api/solver-stats?addresses=${encodeURIComponent(addressesKey)}`)
+      .then((res) => {
+        if (!res.ok) throw new Error(`Failed to fetch solver stats: ${res.status}`);
+        return res.json() as Promise<{ solvers?: Record<string, Solver> } | Record<string, Solver>>;
+      })
+      .then((data) => {
+        if (cancelled) return;
+        const map = "solvers" in data && data.solvers ? data.solvers : (data as Record<string, Solver>);
+        const normalized: Record<string, Solver> = {};
+        for (const [key, value] of Object.entries(map)) {
+          normalized[normalizeAddress(key)] = value;
+        }
+        setStatsByAddress(normalized);
+        setIsLoading(false);
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        setError(err instanceof Error ? err : new Error(String(err)));
+        setIsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [addressesKey, addresses.length]);
+
   const solvers: Array<Solver | null> = useMemo(
-    () => addresses.map((a) => all.find((s) => normalizeAddress(s.address) === a) ?? null),
-    [addresses, all],
+    () => addresses.map((a) => statsByAddress[a] ?? null),
+    [addresses, statsByAddress],
   );
   const result = useMemo(() => compareSolvers(solvers), [solvers]);
   const overlap = useMemo(() => coverageOverlap(solvers), [solvers]);
@@ -80,7 +120,7 @@ export function ComparePageClient() {
   let body: React.ReactNode;
   if (addresses.length === 0) {
     body = <EmptyState variant={invalid.length ? "error" : "empty"} message={t("compare.noSelection")} />;
-  } else if (isLoading && all.length === 0) {
+  } else if (isLoading && Object.keys(statsByAddress).length === 0) {
     body = <div className="card p-6 h-40 animate-pulse" aria-busy="true" />;
   } else if (error) {
     body = <EmptyState variant="error" message={t("compare.error")} />;
