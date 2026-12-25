@@ -81,6 +81,11 @@ export async function handleExportMessage(
   } catch (e) {
     // Drop everything buffered so a partial export can never be handed back.
     parts = [];
+    console.error("Export worker failed", {
+      kind: options.format,
+      stage: "serialize",
+      error: e instanceof Error ? e.message : String(e),
+    });
     post({ type: "error", jobId, message: e instanceof Error ? e.message : "Export failed" });
   }
 }
