@@ -1,20 +1,14 @@
-/**
- * Validation helpers for solver bond operations.
- * Amounts are decimal strings in USDC with up to 7 decimal places.
- */
+export interface BondValidationErrors {
+  amount?: string;
+  duration?: string;
+  maturity?: string;
+}
 
-export type BondValidationResult =
-  | { ok: true; amount: string }
-  | { ok: false; error: string };
-
-export type BondAmountError = "invalid" | "notFinite" | "zero" | "tooLarge" | "exceedsAvailable";
-
-/**
- * Validates a bond top-up or withdrawal amount.
- * Rejects non-finite values as well as zero and negative amounts.
- */
-export function validateBondAmount(raw: string): BondValidationResult {
-  const trimmed = raw.trim();
+export interface BondValidationParams {
+  amount: number;
+  duration: number;
+  maturity: number;
+}
 
   if (trimmed.length === 0) {
     return { ok: false, error: "Amount is required." };
@@ -24,16 +18,27 @@ export function validateBondAmount(raw: string): BondValidationResult {
     return { ok: false, error: "Amount must be a decimal number with at most 7 decimal places." };
   }
 
-  const value = Number(trimmed);
+export function validateBondParams(
+  params: BondValidationParams,
+  now: number = Date.now(),
+): BondValidationErrors {
+  const errors: BondValidationErrors = {};
 
-  if (!Number.isFinite(value)) {
-    return { ok: false, error: "Amount must be a finite number." };
+  if (!Number.isFinite(params.amount) || params.amount <= 0) {
+    errors.amount = "Amount must be a positive number";
   }
 
-  if (value <= 0) {
-    return { ok: false, error: "Amount must be greater than zero." };
+  if (!Number.isFinite(params.duration) || params.duration <= 0) {
+    errors.duration = "Duration must be a positive number";
   }
 
+if (!Number.isFinite(params.maturity) || params.maturity <= 0) {
+    errors.maturity = "Maturity must be a positive timestamp";
+  } else if (params.maturity <= now) {
+    errors.maturity = "Maturity date must be in the future";
+  }
+
+  return errors;
   return { ok: true, amount: trimmed };
 }
 

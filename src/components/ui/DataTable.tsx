@@ -255,38 +255,28 @@ function useIsRTL(): boolean {
 function useIsMobile(breakpoint: number): boolean {
   const [isMobile, setIsMobile] = useState(false);
   useEffect(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return;
-    const query = window.matchMedia(`(max-width: ${breakpoint - 1}px)`);
-    const update = () => setIsMobile(query.matches);
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mql = window.matchMedia(`(max-width: ${breakpoint}px)`);
+    const update = () => setIsMobile(mql.matches);
     update();
-    query.addEventListener('change', update);
-    return () => query.removeEventListener('change', update);
+    mql.addEventListener('change', update);
+    return () => mql.removeEventListener('change', update);
   }, [breakpoint]);
   return isMobile;
 }
 
-const alignClass: Record<NonNullable<ColumnDef<unknown>['align']>, string> = {
-  start: 'text-start',
-  center: 'text-center',
-  end: 'text-end',
-};
-
-function nextSortDirection(
-  current: { columnId: string; direction: SortDirection } | null | undefined,
-  columnId: string,
-): SortDirection {
-  if (current && current.columnId === columnId) {
-    return current.direction === 'asc' ? 'desc' : 'asc';
-  }
-  return 'asc';
-}
-
-function ariaSortFor(
-  sort: { columnId: string; direction: SortDirection } | null | undefined,
-  columnId: string,
-): 'ascending' | 'descending' | 'none' {
-  if (!sort || sort.columnId !== columnId) return 'none';
-  return sort.direction === 'asc' ? 'ascending' : 'descending';
+/**
+ * Compares two cell values for sorting. Extracted so the ordering step can be
+ * memoised independently of cell rendering.
+ */
+function compareSortValues(a: unknown, b: unknown): number {
+  if (a === b) return 0;
+  if (a == null) return -1;
+  if (b == null) return 1;
+  if (typeof a === 'number' && typeof b === 'number') return a - b;
+  const as = String(a);
+  const bs = String(b);
+  return as < bs ? -1 : as > bs ? 1 : 0;
 }
 
 export function DataTable<T>({
@@ -294,11 +284,11 @@ export function DataTable<T>({
   rows,
   getRowKey,
   'aria-label': ariaLabel,
-  'aria-labelledby': ariaLabelledby,
+  'aria-labelledby': ariaLabelledBy,
   selectable = false,
   selectedKeys,
   onSelectionChange,
-  sort,
+  sort = null,
   onSortChange,
   rowCount,
   rowStartIndex = 0,
@@ -309,133 +299,139 @@ export function DataTable<T>({
 }: DataTableProps<T>) {
   const isRTL = useIsRTL();
   const isMobile = useIsMobile(mobileBreakpoint);
-  const captionId = useId();
+  const tableId = useId();
 
-  const visibleColumns = useMemo(() => {
-    if (!isMobile) return columns;
-    const priorities = columns.map((c) => c.priority ?? 0);
-    const maxPriority = Math.max(0, ...priorities);
-    return columns.filter((c) => (c.priority ?? 0) === maxPriority);
-  }, [columns, isMobile]);
+  const sortColumn = useMemo(
+    () => (sort ? columns.find((c) => c.id === sort.columnId) ?? null : null),
+    [columns, sort],
+  );
 
-  const totalRows = rowCount ?? rows.length;
+  // Memoise only the ordering step: re-sort when the rows reference or the
+  // active sort column/direction changes, not on every parent re-render.
+  const orderedRows = useMemo(() => {
+    if (!sort || !sortColumn) return rows;
+    const indexed = rows.map((row, index) => ({ row, index }));
+    indexed.sort((a, b) => {
+      const av = sortColumn.accessor(a.row, a.index);
+      const bv = sortColumn.accessor(b.row, b.index);
+      const cmp = compareSortValues(av, bv);
+      return sort.direction === 'desc' ? -cmp : cmp;
+    });
+    return indexed.map((entry) => entry.row);
+  }, [rows, sort, sortColumn]);
+
+  const visibleColumns = useMemo(
+    () => (isMobile ? columns.filter((c) => (c.priority ?? 0) > 0) : columns),
+    [columns, isMobile],
+  );
+
+  const totalRows = rowCount ?? orderedRows.length;
+  const renderedRows = orderedRows.slice(rowStartIndex);
 
   const handleSort = useCallback(
     (columnId: string) => {
       if (!onSortChange) return;
-      onSortChange({ columnId, direction: nextSortDirection(sort, columnId) });
+      if (!sort || sort.columnId !== columnId) {
+        onSortChange({ columnId, direction: 'asc' });
+      } else if (sort.direction === 'asc') {
+        onSortChange({ columnId, direction: 'desc' });
+      } else {
+        onSortChange(null);
+      }
     },
     [onSortChange, sort],
   );
 
   const handleActivate = useCallback(
-    (row: number, col: number) => {
-      const column = visibleColumns[col];
-      const rowData = rows[row];
-      if (!column || !rowData) return;
-      if (column.onActivate) {
-        column.onActivate(rowData, rowStartIndex + row);
-        return;
-      }
+    (rowIndex: number, colIndex: number) => {
+      const row = orderedRows[rowIndex];
+      const column = visibleColumns[colIndex];
+      if (!row || !column) return;
       if (selectable && onSelectionChange) {
-        const key = getRowKey(rowData, rowStartIndex + row);
+        const key = getRowKey(row, rowIndex);
         const next = new Set(selectedKeys ?? []);
         if (next.has(key)) next.delete(key);
         else next.add(key);
         onSelectionChange(next);
+        return;
       }
+      column.onActivate?.(row, rowIndex);
     },
-    [visibleColumns, rows, rowStartIndex, selectable, onSelectionChange, selectedKeys, getRowKey],
+    [orderedRows, visibleColumns, selectable, onSelectionChange, selectedKeys, getRowKey],
   );
 
   const nav = useGridNavigation({
-    rowCount: totalRows,
+    rowCount: renderedRows.length,
     colCount: visibleColumns.length,
     isRTL,
     onActivate: handleActivate,
   });
 
   const role = selectable ? 'grid' : 'table';
-  const labelledBy = ariaLabelledby ?? (caption ? captionId : undefined);
 
   return (
     <GridNavContext.Provider value={nav}>
       <table
         role={role}
         aria-label={ariaLabel}
-        aria-labelledby={labelledBy}
+        aria-labelledby={ariaLabelledBy}
         aria-rowcount={totalRows}
         className={className}
         onKeyDown={nav.onKeyDown}
       >
-        {caption ? <caption id={captionId}>{caption}</caption> : null}
+        {caption ? <caption>{caption}</caption> : null}
         <thead>
           <tr>
-            {visibleColumns.map((column) => {
-              const sortable = Boolean(column.sortable && onSortChange);
-              const align = column.align ?? 'start';
-              const headerClass = [alignClass[align], column.className]
-                .filter(Boolean)
-                .join(' ');
-              if (!sortable) {
-                return (
-                  <th
-                    key={column.id}
-                    scope="col"
-                    className={headerClass || undefined}
-                  >
-                    {column.header}
-                  </th>
-                );
-              }
-              const current = ariaSortFor(sort, column.id);
+            {visibleColumns.map((column, colIndex) => {
+              const isSorted = sort?.columnId === column.id;
+              const ariaSort = isSorted
+                ? sort?.direction === 'asc'
+                  ? 'ascending'
+                  : 'descending'
+                : undefined;
               return (
                 <th
                   key={column.id}
                   scope="col"
-                  aria-sort={current}
-                  className={headerClass || undefined}
+                  aria-sort={ariaSort}
+                  style={{ textAlign: column.align ?? 'start' }}
+                  className={column.className}
                 >
-                  <button
-                    type="button"
-                    onClick={() => handleSort(column.id)}
-                    className="inline-flex items-center gap-1 font-inherit text-inherit"
-                  >
-                    <span>{column.header}</span>
-                    <span aria-hidden="true">
-                      {current === 'ascending' ? '\u25B2' : current === 'descending' ? '\u25BC' : '\u25B4'}
-                    </span>
-                  </button>
+                  {column.sortable ? (
+                    <button
+                      type="button"
+                      onClick={() => handleSort(column.id)}
+                      aria-label={typeof column.header === 'string' ? column.header : undefined}
+                    >
+                      {column.header}
+                    </button>
+                  ) : (
+                    column.header
+                  )}
                 </th>
               );
             })}
           </tr>
         </thead>
         <tbody>
-          {rows.map((row, rowIndex) => {
-            const rowKey = getRowKey(row, rowStartIndex + rowIndex);
-            const selected = selectable && selectedKeys?.has(rowKey);
-            const cells = visibleColumns.map((column, colIndex) => {
-              const align = column.align ?? 'start';
-              const cellClass = [alignClass[align], column.className]
-                .filter(Boolean)
-                .join(' ');
-              return (
-                <td
-                  key={column.id}
-                  role={role === 'grid' ? 'gridcell' : undefined}
-                  tabIndex={role === 'grid' ? nav.tabIndexFor(rowIndex, colIndex) : undefined}
-                  ref={role === 'grid' ? nav.cellRef(rowIndex, colIndex) : undefined}
-                  className={cellClass || undefined}
-                >
-                  {column.accessor(row, rowStartIndex + rowIndex)}
-                </td>
-              );
-            });
+          {renderedRows.map((row, localIndex) => {
+            const rowIndex = rowStartIndex + localIndex;
+            const rowKey = getRowKey(row, rowIndex);
+            const isSelected = selectedKeys?.has(rowKey) ?? false;
+            const cells = visibleColumns.map((column, colIndex) => (
+              <td
+                key={column.id}
+                ref={nav.cellRef(localIndex, colIndex)}
+                tabIndex={nav.tabIndexFor(localIndex, colIndex)}
+                style={{ textAlign: column.align ?? 'start' }}
+                className={column.className}
+              >
+                {column.accessor(row, rowIndex)}
+              </td>
+            ));
             const rowProps: React.HTMLAttributes<HTMLTableRowElement> = {
-              'aria-selected': selectable ? Boolean(selected) : undefined,
-              'aria-rowindex': rowStartIndex + rowIndex + 1,
-              'data-selected': selected ? '' : undefined,
+              'aria-selected': selectable ? isSelected : undefined,
+              'aria-rowindex': rowIndex + 1,
             };
             if (renderRow) {
               return (

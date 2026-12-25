@@ -1,10 +1,10 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { create } from "zustand";
+import { debounce } from "./debounce";
 
 export type CommandGroup = "Navigation" | "Wallet" | "Preferences" | "Recent" | "Solvers";
 
 export const GROUP_ORDER: CommandGroup[] = ["Recent", "Navigation", "Wallet", "Preferences", "Solvers"];
-
 export type CommandDefinition = {
   id: string;
   title: string;
@@ -84,6 +84,24 @@ export function buildStaticNavCommands(): StaticNavCommand[] {
 
 /** Built once at module load; the static nav palette does not depend on runtime state. */
 export const STATIC_NAV_COMMANDS: StaticNavCommand[] = buildStaticNavCommands();
+
+/**
+ * Debounces a command palette query before it is passed to the fuzzy matcher.
+ * The raw input value stays immediate; only the value used for matching is
+ * delayed so the registry is not re-scanned on every keystroke. Any pending
+ * debounce is cancelled on unmount so no state update fires after close.
+ */
+export function useDebouncedCommandQuery(query: string, delay = 100): string {
+  const [debounced, setDebounced] = useState(query);
+
+  useEffect(() => {
+    const schedule = debounce((value: string) => setDebounced(value), delay);
+    schedule(query);
+    return () => schedule.cancel();
+  }, [query, delay]);
+
+  return debounced;
+}
 
 /**
  * Stable DOM id for a command palette result option, used to wire
