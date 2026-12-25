@@ -32,6 +32,14 @@ describe("rankByQuery", () => {
     expect(ranked.map((r) => r.item.title)).toEqual(["Connect wallet", "Disconnect wallet"]);
   });
 
+  it("ranks an exact prefix above a scattered subsequence for the same query", () => {
+    const commands = [{ title: "Clear order notes" }, { title: "Connect wallet" }];
+    // Both match "con"; the scattered match is listed first and hits a word start on every character.
+    expect(fuzzyMatch("con", "Clear order notes")?.indices).toEqual([0, 6, 12]);
+    const ranked = rankByQuery(commands, "con", (i) => i.title);
+    expect(ranked.map((r) => r.item.title)).toEqual(["Connect wallet", "Clear order notes"]);
+  });
+
   it("matches keywords without highlighting the title", () => {
     const [hit] = rankByQuery(items, "idioma", (i) => i.title, (i) => i.keywords);
     expect(hit?.item.title).toBe("Switch language");

@@ -24,11 +24,23 @@ async function fetchAccount(address: string, fetchImpl: typeof fetch): Promise<u
 
 export type TrustlineState = "exists" | "missing" | "unknown";
 
+interface HorizonBalance { asset_type?: string; asset_code?: string; asset_issuer?: string; balance?: string; limit?: string }
+
+/** A zero limit means the account cannot hold the asset. Missing or non-numeric limits are not treated as zero. */
+function hasZeroLimit(line: HorizonBalance): boolean {
+  return typeof line.limit === "string" && line.limit.trim() !== "" && Number(line.limit) === 0;
+}
+
+/** Whether a Horizon balance line is a usable trustline for the asset. */
+function isUsableTrustline(line: HorizonBalance, asset: Token): boolean {
+  return line.asset_code === asset.symbol && (!asset.issuer || line.asset_issuer === asset.issuer) && !hasZeroLimit(line);
+}
+
 export async function getTrustline(address: string, asset: Token, fetchImpl: typeof fetch = fetch): Promise<TrustlineState> {
   if (asset.symbol === "XLM" || asset.contract === "native") return "exists";
   try {
-    const account = (await fetchAccount(address, fetchImpl)) as { balances?: { asset_code?: string; asset_issuer?: string }[] };
-    return (account.balances ?? []).some((balance) => balance.asset_code === asset.symbol && (!asset.issuer || balance.asset_issuer === asset.issuer)) ? "exists" : "missing";
+    const account = (await fetchAccount(address, fetchImpl)) as { balances?: HorizonBalance[] };
+    return (account.balances ?? []).some((line) => isUsableTrustline(line, asset)) ? "exists" : "missing";
   } catch { return "unknown"; }
 }
 
@@ -77,7 +89,7 @@ export function parseTrustlines(lines: unknown): ParsedTrustline[] {
 export async function getTrustlineSnapshot(address: string, asset: Token, fetchImpl: typeof fetch = fetch): Promise<TrustlineSnapshot> {
   const isNative = asset.symbol === "XLM" || asset.contract === "native";
   try {
-    const account = (await fetchAccount(address, fetchImpl)) as { balances?: unknown };
+const account = (await fetchAccount(address, fetchImpl)) as { balances?: HorizonBalance[] };
     const lines = parseTrustlines(account.balances);
     const entry = lines.find((line) => isNative
       ? line.assetType === "native"
