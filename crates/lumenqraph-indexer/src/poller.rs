@@ -20,6 +20,7 @@ pub struct Poller {
     last_success: Option<Instant>,
     current_backoff: Duration,
     in_circuit_breaker: bool,
+    poll_cycle: u64,
 }
 
 impl Poller {
@@ -30,6 +31,7 @@ impl Poller {
             last_success: None,
             current_backoff: Duration::from_secs(1),
             in_circuit_breaker: false,
+            poll_cycle: 0,
         }
     }
 
@@ -38,12 +40,14 @@ impl Poller {
               self.config.max_consecutive_errors);
 
         loop {
+            self.poll_cycle += 1;
+            let cycle = self.poll_cycle;
             match self.poll_once().await {
                 Ok(()) => {
-                    self.on_success();
+                    self.on_success(cycle);
                 }
                 Err(e) => {
-                    self.on_error(&e).await;
+                    self.on_error(cycle, &e).await;
                 }
             }
 
@@ -75,11 +79,16 @@ impl Poller {
         Ok(())
     }
 
-    fn on_success(&mut self) {
+    fn on_success(&mut self, cycle: u64) {
         let previous_errors = self.consecutive_errors.swap(0, Ordering::Relaxed);
-        
+
         if previous_errors > 0 {
-            info!("Polling recovered after {} consecutive errors", previous_errors);
+            info!(
+                "Poll cycle {} recovered after {} consecutive errors",
+                cycle, previous_errors
+            );
+        } else {
+            debug!("Poll cycle {} completed successfully with no new errors", cycle);
         }
 
         if self.in_circuit_breaker {
@@ -94,10 +103,13 @@ impl Poller {
         CONSECUTIVE_ERRORS_GAUGE.set(0.0);
     }
 
-    async fn on_error(&mut self, error: &PollerError) {
+    async fn on_error(&mut self, cycle: u64, error: &PollerError) {
         let error_count = self.consecutive_errors.fetch_add(1, Ordering::Relaxed) + 1;
-        
-        error!("Polling failed (error #{}): {}", error_count, error);
+
+        error!(
+            "Poll cycle {} failed (consecutive_error={}): {}",
+            cycle, error_count, error
+        );
         
         // Update Prometheus metric
         CONSECUTIVE_ERRORS_GAUGE.set(error_count as f64);
@@ -181,8 +193,8 @@ mod tests {
         let mut poller = Poller::new(config);
 
         // Simulate 3 consecutive errors
-        for _ in 0..3 {
-            poller.on_error(&PollerError::RpcFailure("test".to_string())).await;
+        for i in 1..=3 {
+            poller.on_error(i, &PollerError::RpcFailure("test".to_string())).await;
         }
 
         assert!(poller.is_in_circuit_breaker());
@@ -203,13 +215,13 @@ mod tests {
         let mut poller = Poller::new(config);
 
         // Enter circuit breaker mode
-        for _ in 0..2 {
-            poller.on_error(&PollerError::RpcFailure("test".to_string())).await;
+        for i in 1..=2 {
+            poller.on_error(i, &PollerError::RpcFailure("test".to_string())).await;
         }
         assert!(poller.is_in_circuit_breaker());
 
         // Successful poll should reset circuit breaker
-        poller.on_success();
+        poller.on_success(3);
         assert!(!poller.is_in_circuit_breaker());
         assert_eq!(poller.get_consecutive_errors(), 0);
     }
