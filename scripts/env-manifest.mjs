@@ -71,6 +71,31 @@ export function checkManifests(manifests) {
 }
 
 /**
+ * Checks that the keys in .env.example and the keys exported by the manifest
+ * (ENV_SCHEMA) stay in sync. Reports each .env.example key with no manifest
+ * entry and each manifest entry absent from .env.example.
+ *
+ * @param {string[]} exampleKeys variable names parsed from .env.example
+ * @returns {string[]} problems, each naming the variable(s) involved
+ */
+export function checkExampleParity(exampleKeys) {
+  const errors = [];
+  const exampleSet = new Set(exampleKeys);
+  const manifestSet = new Set(SCHEMA_NAMES);
+  for (const name of exampleSet) {
+    if (!manifestSet.has(name)) {
+      errors.push(`${name} is in .env.example but has no entry in scripts/env-manifest.mjs`);
+    }
+  }
+  for (const name of manifestSet) {
+    if (!exampleSet.has(name)) {
+      errors.push(`${name} is in scripts/env-manifest.mjs but is missing from .env.example`);
+    }
+  }
+  return errors;
+}
+
+/**
  * Checks a raw environment map against one environment's manifest.
  * Malformed individual values are left to the schema (parseEnv); this only
  * reports what the environment expects and the cross-field rules.

@@ -168,3 +168,36 @@ Example response for an account that has not been funded:
 ```
 
 Balances are decimal strings, never numbers, consistent with the amount rule above.
+
+## Federation endpoint response shape
+
+`GET /api/federation` (`src/app/api/federation/route.ts`) resolves a Stellar account address to
+its federation record. The `address` query parameter is required.
+
+| Condition                        | HTTP status | Body                                                       |
+| -------------------------------- | ----------- | ---------------------------------------------------------- |
+| `address` present and valid      | `200`       | `{ "address": string, "account_id": string }`             |
+| `address` missing or invalid     | `400`       | `{ "error": "invalid-address" }`                          |
+| No federation record for address | `404`       | `{ "error": "not-found" }`                                |
+| Per-IP rate limit exceeded       | `429`       | `{ "error": "rate-limited" }` with `Retry-After` header   |
+| Upstream federation server down  | `502`       | `{ "error": "unavailable" }`                             |
+
+Success response fields:
+
+| Field        | Type     | Description                                                       |
+| ------------ | -------- | ----------------------------------------------------------------- |
+| `address`    | `string` | The federation address that was queried.                          |
+| `account_id` | `string` | The Stellar account ID the federation address resolves to.        |
+
+Example success response:
+
+```json
+{
+  "address": "alice*example.com",
+  "account_id": "G..."
+}
+```
+
+Discrepancy note: the success payload uses the snake_case key `account_id`, whereas the other
+endpoint entries in this document (for example `GET /api/account-status`) use camelCase field
+names. The route's behaviour is documented as-is and has not been normalised.

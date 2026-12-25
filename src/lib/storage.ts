@@ -120,6 +120,9 @@ export const STORAGE_KEYS = {
   },
 } as const satisfies Record<string, StorageKeyDef>;
 
+/** Union of the registered key names in `STORAGE_KEYS`. */
+export type StorageKeyName = keyof typeof STORAGE_KEYS;
+
 const REGISTRY: readonly StorageKeyDef[] = Object.values(STORAGE_KEYS);
 
 /** Keys that look like ours but are no longer registered are shown as "legacy". */
@@ -227,24 +230,32 @@ function ensureInitialized(): void {
   enforceRetention();
 }
 
+/** Resolve a registered key name to its concrete storage key. */
+function resolveKey(name: StorageKeyName): string {
+  return STORAGE_KEYS[name].key;
+}
+
 export const storage = {
-  getItem(key: string): string | null {
+  getItem(name: StorageKeyName): string | null {
     ensureInitialized();
+    const key = resolveKey(name);
     return safeGet(backendFor(key), key);
   },
-  setItem(key: string, value: string): boolean {
+  setItem(name: StorageKeyName, value: string): boolean {
     ensureInitialized();
+    const key = resolveKey(name);
     const ok = safeSet(backendFor(key), key, value);
     if (ok && key !== STORAGE_KEYS.meta.key) writeMeta((m) => void (m[key] = Date.now()));
     return ok;
   },
-  removeItem(key: string): void {
+  removeItem(name: StorageKeyName): void {
+    const key = resolveKey(name);
     safeRemove(getBackend("local"), key);
     safeRemove(getBackend("session"), key);
     if (key !== STORAGE_KEYS.meta.key) writeMeta((m) => void delete m[key]);
   },
-  getJSON<T>(key: string): T | null {
-    const raw = this.getItem(key);
+  getJSON<T>(name: StorageKeyName): T | null {
+    const raw = this.getItem(name);
     if (!raw) return null;
     try {
       return JSON.parse(raw) as T;
@@ -252,8 +263,8 @@ export const storage = {
       return null;
     }
   },
-  setJSON(key: string, value: unknown): boolean {
-    return this.setItem(key, JSON.stringify(value));
+  setJSON(name: StorageKeyName, value: unknown): boolean {
+    return this.setItem(name, JSON.stringify(value));
   },
 };
 

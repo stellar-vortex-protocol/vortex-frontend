@@ -364,3 +364,6 @@ public issue for security-sensitive details.
 
 <!-- handsoff-issue-970 -->
 - #970: `docs/configuration.md` still documents the removed `NEXT_PUBLIC_LEGACY_QUOTE_API` flag
+
+<!-- handsoff-issue-964 -->
+- #964: Proposal detail page fetches the full proposal list to find one proposal
